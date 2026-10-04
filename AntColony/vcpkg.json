@@ -1,0 +1,16 @@
+{
+  "name": "ant-colony",
+  "version-string": "0.1.0",
+  "dependencies": [
+    {
+      "name": "sfml",
+      "default-features": false,
+      "features": [ "graphics" ]
+    },
+    "zlib",
+    "nlohmann-json"
+  ],
+  "overrides": [
+    { "name": "sfml", "version": "3.0.2" }
+  ]
+}

@@ -1,0 +1,19 @@
+# Visual Studio
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+ipch/
+
+# C++ build output
+AntColony/bin/
+AntColony/obj/
+AntColony/vcpkg_installed/
+AntColony/dist/
+
+# Test output and private local fixtures (e.g. your own exported colony save)
+AntColony/tests/out/
+AntColony/tests/fixtures/local/
+
+*.log

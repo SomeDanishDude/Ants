@@ -1,0 +1,11 @@
+* text=auto
+*.sln eol=crlf
+*.vcxproj eol=crlf
+*.filters eol=crlf
+*.props eol=crlf
+*.rc eol=crlf
+*.antsave binary
+*.png binary
+*.ico binary
+*.zip binary
+*.lnk binary

@@ -1,6 +1,7 @@
-# Creates an "Ant Colony" shortcut on the Desktop that opens the game in its own Edge app window.
-$game = (Resolve-Path (Join-Path $PSScriptRoot '..\game\index.html')).Path
-$icon = (Resolve-Path (Join-Path $PSScriptRoot '..\game\icon.ico')).Path
+# Creates an "Ant Colony" shortcut on the Desktop that opens the (frozen) web prototype in an Edge app window.
+# Replaced at the end of the C++ port by a shortcut to AntColony.exe.
+$game = (Resolve-Path (Join-Path $PSScriptRoot '..\web-prototype\index.html')).Path
+$icon = (Resolve-Path (Join-Path $PSScriptRoot '..\web-prototype\icon.ico')).Path
 $edge = @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe") |
   Where-Object { Test-Path $_ } | Select-Object -First 1
 if (-not $edge) { throw 'Microsoft Edge was not found.' }

@@ -1,0 +1,122 @@
+#include "render/WorldView.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "core/Color.h"
+#include "core/JsMath.h"
+#include "sim/Materials.h"
+#include "sim/World.h"
+
+namespace ant {
+
+WorldView::WorldView() : lut_(buildColorLUT()) {}
+
+void WorldView::begin(const World& world, const std::vector<uint32_t>& flora, const Camera& cam, int64_t tick) {
+    const int W = world.W, H = world.H;
+    const double z = cam.zoom, cw = cam.screenW, ch = cam.screenH;
+    const int nx0 = int(std::floor(cam.x - cw / z / 2)), ny0 = int(std::floor(cam.y - ch / z / 2));
+    const int nvw = int(std::ceil(cw / z)) + 2, nvh = int(std::ceil(ch / z)) + 2;
+    if (nvw != vw || nvh != vh || buf.empty()) {
+        vw = nvw; vh = nvh;
+        buf.assign(size_t(vw) * size_t(vh), 0);
+        texOk_ = tex_.resize({unsigned(vw), unsigned(vh)});
+        tex_.setSmooth(false);
+    }
+    x0 = nx0; y0 = ny0;
+    const uint32_t* lut = lut_.data();
+    const auto& mat = world.mat; const auto& sub = world.sub; const auto& moist = world.moist;
+    const auto& shade = world.shade; const auto& bg = world.bg; const auto& flags = world.flags;
+    const auto& pher = world.pher;
+    const double base = world.surfBase;
+    const int tickShift = int(tick >> 4);
+    const bool showPlan = show.plan, showMoist = show.moisture, showPher = show.pher;
+    const auto& soil = MP.soil; const auto& moistHold = MP.moistHold;
+
+    size_t o = 0;
+    for (int yy = 0; yy < vh; yy++) {
+        const int y = y0 + yy;
+        if (y < 0 || y >= H) { std::fill_n(buf.begin() + ptrdiff_t(o), vw, 0u); o += size_t(vw); continue; }
+        const int dl = y <= base ? 0 : std::min(7, int(js::toInt32((y - base) * 9 / (H - base))));
+        const ptrdiff_t row = ptrdiff_t(y) * W;
+        for (int xx = 0; xx < vw; xx++, o++) {
+            const int x = x0 + xx;
+            if (x < 0 || x >= W) { buf[o] = 0; continue; }
+            const ptrdiff_t i = row + x;
+            const uint8_t m = mat[i];
+            uint32_t c;
+            if (m == M::AIR) {
+                if (bg[i]) c = lut[lutIndex(Vis::TUNNEL, shade[i] >> 6, 0, 0, dl)];
+                else c = flora[size_t(i)];
+            } else {
+                const int vis = (m == M::LOOSE || m == M::FOOD) ? visualId(m, sub[i]) : m;
+                int sh = shade[i] >> 6;
+                const int mo = moistHold[m] ? moist[i] >> 5 : 0;
+                int rim = 0;
+                if (soil[m] || m == M::ROOT) {
+                    if ((mat[i - 1] == M::AIR && bg[i - 1]) || (mat[i + 1] == M::AIR && bg[i + 1]) ||
+                        (mat[i - W] == M::AIR && bg[i - W]) || (mat[i + W] == M::AIR && bg[i + W])) rim = 1;
+                } else if (m == M::WATER) {
+                    sh = ((shade[i] >> 6) + (((x >> 2) + tickShift + (y >> 1)) >> 3)) & 3;
+                    if (y > 0 && mat[i - W] == M::AIR) sh = 3;
+                }
+                c = lut[lutIndex(vis, sh, mo, rim, dl)];
+                if (showPlan && (flags[i] & Flag::PLAN) && ((x + y) & 1)) c = blendU32(c, 0xffffffffu, 0.45);
+                if (showMoist && moistHold[m]) c = blendU32(c, 0xffd06020u, moist[i] / 255.0 * 0.85);
+            }
+            if (showPlan && m == M::AIR && (flags[i] & Flag::PLAN) && bg[i] && ((x + y) & 3) == 0) c = blendU32(c, 0xffffffffu, 0.12);
+            if (showPher && pher[i] > 0.02f) c = blendU32(c ? c : 0xff000000u, 0xff40e060u, std::min(0.8, double(pher[i])));
+            buf[o] = c;
+        }
+    }
+}
+
+// Canvas 'source-atop' fill of rgba(14,20,52,a): only opaque pixels are tinted. The web version
+// filled a polygon along the ground line; here each pixel gets the polygon's coverage.
+static inline uint32_t tint(uint32_t c, double a) {
+    const double ia = 1 - a;
+    const int r = int(js::round((c & 255) * ia + 14 * a));
+    const int g = int(js::round(((c >> 8) & 255) * ia + 20 * a));
+    const int b = int(js::round(((c >> 16) & 255) * ia + 52 * a));
+    return (c & 0xff000000u) | (uint32_t(b) << 16) | (uint32_t(g) << 8) | uint32_t(r);
+}
+
+void WorldView::nightTint(const World& world, double dark) {
+    const int W = world.W;
+    auto edge = [&](int xx, double off) {   // polygon vertex at view x = xx
+        const int x = int(js::clamp(x0 + xx, 0, W - 1));
+        return world.surf[size_t(x)] - y0 + off;
+    };
+    for (int xx = 0; xx < vw; xx++) {
+        // boundary under the pixel centre (vertices sit on pixel edges xx and xx+1)
+        const double b1 = (edge(xx, 2) + edge(xx + 1, 2)) * 0.5;
+        const double b2 = (edge(xx, 7) + edge(xx + 1, 7)) * 0.5;
+        const int yEnd = std::min(vh, int(std::ceil(b2)) + 1);
+        for (int yy = 0; yy < yEnd; yy++) {
+            uint32_t& c = buf[size_t(yy) * vw + xx];
+            if (!(c >> 24)) continue;
+            const double covTop = js::clamp(b1 - yy, 0, 1);                                   // above the ground line
+            const double covBand = js::clamp(std::min(yy + 1.0, b2) - std::max(double(yy), b1), 0, 1); // soft fade band
+            const double a = dark * covTop + dark * 0.35 * covBand;
+            if (a > 0.0005) c = tint(c, a);
+        }
+    }
+}
+
+void WorldView::end(const World& world, double daylight, double cloud) {
+    const double dark = (1 - daylight) * 0.62 + cloud * 0.12;
+    if (dark > 0.02) nightTint(world, dark);
+    if (texOk_) tex_.update(reinterpret_cast<const std::uint8_t*>(buf.data()));
+}
+
+void WorldView::draw(sf::RenderTarget& t, const Camera& cam) const {
+    if (!texOk_ || vw <= 0) return;
+    const double z = cam.zoom;
+    const double ox = (x0 - cam.left()) * z, oy = (y0 - cam.top()) * z;
+    sf::Sprite s(tex_);
+    s.setPosition({float(js::round(ox)), float(js::round(oy))});
+    s.setScale({float(js::round(vw * z) / vw), float(js::round(vh * z) / vh)});
+    t.draw(s);
+}
+
+} // namespace ant

@@ -1,0 +1,45 @@
+#include "app/CommandLine.h"
+
+#include <cstdio>
+#include <sstream>
+
+namespace ant {
+
+CommandLine CommandLine::parse(const std::vector<std::string>& args) {
+    CommandLine cl;
+#ifdef _DEBUG
+    cl.dev = true;
+#endif
+    auto value = [&](size_t& i) -> std::optional<std::string> {
+        if (i + 1 < args.size()) return args[++i];
+        cl.errors.push_back("missing value after " + args[i]);
+        return std::nullopt;
+    };
+    for (size_t i = 0; i < args.size(); i++) {
+        const std::string& a = args[i];
+        if (a == "--dev") cl.dev = true;
+        else if (a == "--smoke") { if (auto v = value(i)) cl.smoke = *v; }
+        else if (a == "--shot") { if (auto v = value(i)) cl.shot = *v; }
+        else if (a == "--seed") { if (auto v = value(i)) cl.seed = *v; }
+        else if (a == "--biome") { if (auto v = value(i)) cl.biome = *v; }
+        else if (a == "--tick") { if (auto v = value(i)) cl.tick = std::stoll(*v); }
+        else if (a == "--size") {
+            if (auto v = value(i)) {
+                int w = 0, h = 0;
+                if (std::sscanf(v->c_str(), "%dx%d", &w, &h) == 2 && w > 0 && h > 0) { cl.shotW = w; cl.shotH = h; }
+                else cl.errors.push_back("bad --size " + *v);
+            }
+        } else if (a == "--cam") {
+            if (auto v = value(i)) {
+                double x = 0, y = 0, z = 0;
+                if (std::sscanf(v->c_str(), "%lf,%lf,%lf", &x, &y, &z) == 3) cl.cam = std::array<double, 3>{x, y, z};
+                else cl.errors.push_back("bad --cam " + *v);
+            }
+        } else {
+            cl.errors.push_back("unknown argument " + a);
+        }
+    }
+    return cl;
+}
+
+} // namespace ant
