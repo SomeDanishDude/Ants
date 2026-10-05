@@ -68,6 +68,7 @@ private:
     std::vector<int> sources(int f) const;
     bool chamberSources(std::initializer_list<ChamberType> types, std::vector<int>& out, bool dryOnly = false) const;
     std::vector<int> q_;
+    std::array<std::vector<int>, NF> touched_;   // per field: the cells its last search set
     int k_ = 0;
     int64_t tickCount_ = 0;
 };

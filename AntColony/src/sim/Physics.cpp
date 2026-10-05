@@ -4,6 +4,7 @@
 #include <array>
 
 #include "core/JsMath.h"
+#include "core/Parallel.h"
 #include "sim/Materials.h"
 #include "sim/Sim.h"
 #include "sim/Story.h"
@@ -226,7 +227,21 @@ void Physics::moisturePass() {
     // wet food goes mouldy in about a day (a dry-lined granary slows that a lot)
     const double rotP = sim.colonyHas("granary") ? 0.0003 : 0.0018;
     const int yStart = std::max(1, w.minSurf - 60);
-    for (int y = yStart + ((phase - yStart % MOIST_DIV + MOIST_DIV) % MOIST_DIV); y < H - 1; y += MOIST_DIV) {
+    // The rows of one pass are 16 apart: each reads its own row and the ones just above and below,
+    // and writes only its own row and the one below, so rows never touch each other's cells and run
+    // in parallel. Each row draws from its own random stream (seeded per pass), and wake-ups and
+    // cave-ins are collected per row and applied afterwards in row order: the result doesn't
+    // depend on how many threads ran.
+    rows_.clear();
+    for (int y = yStart + ((phase - yStart % MOIST_DIV + MOIST_DIV) % MOIST_DIV); y < H - 1; y += MOIST_DIV) rows_.push_back(y);
+    if (rowOut_.size() < rows_.size()) rowOut_.resize(rows_.size());
+    const uint64_t passSeed = (uint64_t(sim.fast.u32()) << 32) | sim.fast.u32();
+    parallel::forEach(int(rows_.size()), [&](int r) {
+        const int y = rows_[size_t(r)];
+        RowOut& out = rowOut_[size_t(r)];
+        out.wakes.clear(); out.collapses.clear(); out.version = 0;
+        FastRng rng = rowRng(passSeed, r);
+        auto rnd = [&rng]() { return rng.next(); };
         const int row = y * W;
         const bool belowWT = y >= wt;
         // Neighbouring cells exchange moisture, so each cell reads values the previous one just
@@ -249,8 +264,8 @@ void Physics::moisturePass() {
                     // springs: groundwater pushes into open tunnels
                     if ((mat[i - 1] == M::AIR || mat[i + 1] == M::AIR || mb == M::AIR) && rnd() < 0.06) {
                         const int side = rnd() < 0.5 ? i - 1 : i + 1;
-                        if (mat[side] == M::AIR && bg[side] == 1) { mat[side] = M::WATER; sub[side] = 0; w.wakeI(side); w.version++; }
-                        else if (mat[b] == M::AIR && bg[b] == 1) { mat[b] = M::WATER; sub[b] = 0; w.wakeI(b); w.version++; }
+                        if (mat[side] == M::AIR && bg[side] == 1) { mat[side] = M::WATER; sub[side] = 0; out.wakes.push_back(side); out.version++; }
+                        else if (mat[b] == M::AIR && bg[b] == 1) { mat[b] = M::WATER; sub[b] = 0; out.wakes.push_back(b); out.version++; }
                     }
                 } else {
                     const int fc = fieldCap[m == M::LOOSE ? (soilT[sub[i]] ? sub[i] : M::SAND) : m];
@@ -265,7 +280,7 @@ void Physics::moisturePass() {
                                 moist[b] = uint8_t(moist[b] + t); mo -= t;
                             }
                         } else if (mb == M::AIR && bg[b] == 1 && mo > 212 && rnd() < pm * 0.12) {
-                            mat[b] = M::WATER; sub[b] = 0; mo -= 50; w.wakeI(b); w.version++;
+                            mat[b] = M::WATER; sub[b] = 0; mo -= 50; out.wakes.push_back(b); out.version++;
                         }
                     }
                     // lateral equalisation
@@ -288,7 +303,7 @@ void Physics::moisturePass() {
                         }
                         if (sd > 0) carryHere = nv;
                     } else if (mj == M::AIR && bg[j] == 1 && mo > 236 && rnd() < pm * 0.08) {
-                        mat[j] = M::WATER; sub[j] = 0; mo -= 50; w.wakeI(j); w.version++;
+                        mat[j] = M::WATER; sub[j] = 0; mo -= 50; out.wakes.push_back(j); out.version++;
                     }
                     // evaporation at the open surface; tunnel walls dry slowly
                     const int a = i - W;
@@ -308,10 +323,10 @@ void Physics::moisturePass() {
                     const int span = 1 + (solidT[mat[b - 1]] ? 0 : 1) + (solidT[mat[b + 1]] ? 0 : 1);
                     p *= span == 1 ? 0.35 : span == 2 ? 0.8 : 1.3;
                     if (flags[i] & Flag::REINF) p *= 0.35;
-                    if (rnd() < p) collapse(i, m);
+                    if (rnd() < p) collapseRow(i, m, out);
                 } else if (soilT[m] && ((mat[i - 1] == M::AIR && bg[i - 1]) || (mat[i + 1] == M::AIR && bg[i + 1]))) {
                     // wall slump into an open side
-                    if (rnd() < MP.stab[m] * cmul * 0.12 * (mo > 230 ? 40 : mo < 30 ? 1 : 0.1)) collapse(i, m);
+                    if (rnd() < MP.stab[m] * cmul * 0.12 * (mo > 230 ? 40 : mo < 30 ? 1 : 0.1)) collapseRow(i, m, out);
                 } else if (m == M::LOOSE && mo > (bg[i] ? 30 : 8) && mo < 210 && rnd() < (bg[i] ? 0.0008 : 0.006)) {
                     // old loose soil slowly compacts
                     if (solidT[mb] && solidT[mat[b - 1]] && solidT[mat[b + 1]] && soilT[sub[i]]) {
@@ -323,46 +338,70 @@ void Physics::moisturePass() {
             // non-soil materials
             switch (m) {
                 case M::SNOW:
-                    if (temp > 0.5 && rnd() < 0.004 * temp) { mat[i] = M::WATER; w.wakeI(i); w.version++; }
+                    if (temp > 0.5 && rnd() < 0.004 * temp) { mat[i] = M::WATER; out.wakes.push_back(i); out.version++; }
                     break;
                 case M::ICE:
-                    if (temp > 0.5 && rnd() < 0.006 * temp) { mat[i] = M::WATER; w.wakeI(i); w.version++; }
+                    if (temp > 0.5 && rnd() < 0.006 * temp) { mat[i] = M::WATER; out.wakes.push_back(i); out.version++; }
                     break;
                 case M::WATER:
-                    if (temp < -1 && bg[i] == 0 && mat[i - W] == M::AIR && rnd() < 0.08) { mat[i] = M::ICE; w.version++; }
+                    if (temp < -1 && bg[i] == 0 && mat[i - W] == M::AIR && rnd() < 0.08) { mat[i] = M::ICE; out.version++; }
                     break;
                 case M::FOOD: {
                     const bool wet = mat[i + W] == M::WATER || mat[i - 1] == M::WATER || mat[i + 1] == M::WATER ||
                                      moist[i + W] > 215 || moist[i - 1] > 225 || moist[i + 1] > 225;
-                    if (wet && rnd() < rotP) { mat[i] = M::WASTE; sub[i] = 0; w.version++; }
+                    if (wet && rnd() < rotP) { mat[i] = M::WASTE; sub[i] = 0; out.version++; }
                     else if (bg[i] == 0 && sub[i] != FoodT::SEED && sub[i] != FoodT::GRAIN && rnd() < 0.0012) {
-                        mat[i] = M::AIR; w.wakeI(i); w.version++;   // scavenged / rotted away outside
+                        mat[i] = M::AIR; out.wakes.push_back(i); out.version++;   // scavenged / rotted away outside
                     }
                     break;
                 }
                 case M::CORPSE:
-                    if (rnd() < 0.0005) { mat[i] = bg[i] ? M::LOOSE : M::AIR; sub[i] = M::TOPSOIL; w.wakeI(i); w.version++; }
+                    if (rnd() < 0.0005) { mat[i] = bg[i] ? M::LOOSE : M::AIR; sub[i] = M::TOPSOIL; out.wakes.push_back(i); out.version++; }
                     break;
                 case M::WASTE:
-                    if (rnd() < 0.00025) { mat[i] = bg[i] ? M::LOOSE : M::AIR; sub[i] = M::TOPSOIL; w.wakeI(i); w.version++; }
+                    if (rnd() < 0.00025) { mat[i] = bg[i] ? M::LOOSE : M::AIR; sub[i] = M::TOPSOIL; out.wakes.push_back(i); out.version++; }
                     break;
                 case M::LITTER:
-                    if (rnd() < 0.0004 * (moist[i + W] > 150 ? 3 : 1)) { mat[i] = M::AIR; w.wakeI(i); w.version++; }
+                    if (rnd() < 0.0004 * (moist[i + W] > 150 ? 3 : 1)) { mat[i] = M::AIR; out.wakes.push_back(i); out.version++; }
                     break;
                 default:
                     break;
             }
         }
+    });
+    for (size_t r = 0; r < rows_.size(); r++) {
+        const RowOut& out = rowOut_[r];
+        for (int i : out.wakes) w.wakeI(i);
+        w.version += out.version;
+        for (int i : out.collapses) {
+            collapses++;
+            recentCollapses++;
+            if (sim.storyKeeper) sim.storyKeeper->caveIn(i);
+        }
     }
 }
 
-void Physics::collapse(int i, uint8_t m) {
-    World& w = world;
-    w.mat[i] = M::LOOSE; w.sub[i] = m;
-    w.wakeI(i); w.version++;
-    collapses++;
-    recentCollapses++;
-    if (sim.storyKeeper) sim.storyKeeper->caveIn(i);
+// Unsupported soil gives way (inside a parallel row: the counters and the story come afterwards).
+void Physics::collapseRow(int i, uint8_t m, RowOut& out) {
+    world.mat[i] = M::LOOSE;
+    world.sub[i] = m;
+    out.wakes.push_back(i);
+    out.version++;
+    out.collapses.push_back(i);
+}
+
+// A row's own random stream: splitmix64 of the pass seed and the row number.
+FastRng Physics::rowRng(uint64_t passSeed, int row) {
+    uint64_t z = passSeed + 0x9E3779B97F4A7C15ull * uint64_t(row + 1);
+    std::array<uint32_t, 4> s{};
+    for (auto& v : s) {
+        z += 0x9E3779B97F4A7C15ull;
+        uint64_t x = z;
+        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
+        x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
+        v = uint32_t(x ^ (x >> 31));
+    }
+    return FastRng(s);
 }
 
 } // namespace ant

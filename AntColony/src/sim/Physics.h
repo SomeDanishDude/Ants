@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "core/Rng.h"
+
 namespace ant {
 
 class Sim;
@@ -34,10 +36,15 @@ private:
     bool absorb(int i, int j);
     void water(int i, int x, int y);
     void erodeAround(int x, int y);
-    void collapse(int i, uint8_t m);
+    // what one row of the moisture pass changed outside the cells themselves (applied in row order)
+    struct RowOut { std::vector<int> wakes, collapses; uint64_t version = 0; };
+    void collapseRow(int i, uint8_t m, RowOut& out);
+    static FastRng rowRng(uint64_t passSeed, int row);
     double rnd();
 
     std::vector<uint8_t> run_;
+    std::vector<int> rows_;           // the moisture pass's rows this tick
+    std::vector<RowOut> rowOut_;
     uint8_t sv_ = 1;
     double evapWater_ = 0;
 };

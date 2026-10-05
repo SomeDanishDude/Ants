@@ -33,6 +33,22 @@
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <Import Project="build\Common.props" />
+  <!-- F5 / Ctrl+F5 in Visual Studio -->
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <!-- Debug runs keep their own colony, settings and logs in AntColony\debug-data, so debugging never
+         touches the real save in %APPDATA%\AntColony. Dev keys are always on in Debug builds. -->
+    <LocalDebuggerCommand>$(OutDir)AntColony.exe</LocalDebuggerCommand>
+    <LocalDebuggerCommandArguments>--data "$(MSBuildThisFileDirectory)debug-data"</LocalDebuggerCommandArguments>
+    <LocalDebuggerWorkingDirectory>$(OutDir)</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <!-- Release runs the published game in AntColony\dist (what the Desktop shortcut opens), with the
+         real colony. -->
+    <LocalDebuggerCommand>$(MSBuildThisFileDirectory)dist\AntColony.exe</LocalDebuggerCommand>
+    <LocalDebuggerWorkingDirectory>$(MSBuildThisFileDirectory)dist\</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+  </PropertyGroup>
   <ItemDefinitionGroup>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -62,4 +78,16 @@
     </ProjectReference>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- Release builds publish the game to AntColony\dist (exe + the SFML/zlib DLLs vcpkg copied next to
+       it) and put the Desktop shortcut back if it is missing. While the published game is running its
+       files are locked: the copy is then skipped with a warning (close the game and build again). -->
+  <Target Name="PublishToDist" AfterTargets="Build" Condition="'$(Configuration)'=='Release'">
+    <ItemGroup>
+      <AntPublishFiles Include="$(OutDir)AntColony.exe;$(OutDir)*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(AntPublishFiles)" DestinationFolder="$(MSBuildThisFileDirectory)dist\" SkipUnchangedFiles="true" Retries="0" ContinueOnError="WarnAndContinue" />
+    <Message Importance="high" Text="Published to $(MSBuildThisFileDirectory)dist" Condition="'$(MSBuildLastTaskResult)'=='true'" />
+    <Warning Text="AntColony\dist was not updated because the game is running. Close it and build again." Condition="'$(MSBuildLastTaskResult)'!='true'" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\tools\command-line\install-shortcut.ps1&quot; -OnlyIfMissing" ContinueOnError="true" />
+  </Target>
 </Project>

@@ -72,15 +72,22 @@ Spend stored food on **upgrades** (packed walls, weather sense, soldiers, aphid 
 Needs **Visual Studio 2026** with the *Desktop development with C++* workload and its **vcpkg** component.
 SFML 3.0.2, zlib and nlohmann-json are fetched by vcpkg (manifest mode) on the first build.
 
-```powershell
-.\tools\build.ps1 -Config Release      # or Debug / All; -Rebuild for a clean build
-.\tools\test.ps1 -Config Release       # build + run AntTests (add group names to run only those)
-.\tools\publish.ps1                    # Release build -> AntColony\dist (exe + DLLs)
-.\tools\install-shortcut.ps1           # Desktop shortcut to AntColony\dist\AntColony.exe
-```
+Open `AntColony\AntColony.sln` (projects: **AntColony** = the game and the startup project, **AntSim** =
+the simulation and saves, **AntTests** = tests and benchmarks):
 
-Or open `AntColony\AntColony.sln` in Visual Studio (projects: **AntSim** = the simulation and saves,
-**AntColony** = the game, **AntTests** = tests and benchmarks).
+- **Debug + F5** builds and starts the game under the debugger. Debug runs keep their own colony,
+  settings and logs in `AntColony\debug-data`, so they never touch your real save; dev keys are on.
+- **Release + Build** also publishes the game to `AntColony\dist` (exe + DLLs), which the Desktop
+  shortcut opens, and recreates the shortcut if it is missing. **Release + F5** runs that published
+  game with your real colony. (If the game is running, dist is skipped with a warning.)
+- **AntTests + Ctrl+F5** runs every test; put group names (e.g. `save import`, `bench`, `_sample`)
+  into *Debugging → Command Arguments* to run only those.
+
+The simulation spreads its heaviest work (soil moisture rows, the drawn world image) over all CPU
+cores, and gives the same results whatever the number of cores.
+
+Command-line equivalents, if you prefer them, are in `tools\command-line\`: `build.ps1`, `test.ps1`,
+`publish.ps1`, `install-shortcut.ps1`.
 
 The tests compare the simulation with reference data recorded from the browser version (world
 generation and colony founding match it bit for bit), check physics, colony and wildlife behaviour,
@@ -107,5 +114,6 @@ The full list is at the top of `AntColony/src/app/CommandLine.h`.
   - `src/core` random numbers, noise, JS-exact maths · `src/sim` the simulation · `src/io` saves
   - `src/render` world rendering · `src/ui` HUD, panel and menu · `src/app` game loop, input, settings
 - `web-prototype/`: the original browser version (frozen; it still has the old god tools)
-- `tools/`: build, test, publish and shortcut scripts (`serve.ps1` serves the web prototype for comparisons)
+- `tools/`: `serve.ps1` serves the web prototype (for comparisons), `make-icon.ps1` draws the icon;
+  `tools/command-line/` has optional build / test / publish / shortcut scripts
 - `reference/`: the reels' screenshots that inspired the look

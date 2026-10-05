@@ -5,6 +5,7 @@
 
 #include "core/Color.h"
 #include "core/JsMath.h"
+#include "core/Parallel.h"
 #include "sim/Materials.h"
 #include "sim/World.h"
 
@@ -41,10 +42,13 @@ void WorldView::begin(const World& world, const std::vector<uint32_t>& flora, co
     const bool showPlan = show.plan, showMoist = show.moisture, showPher = show.pher;
     const auto& soil = MP.soil; const auto& moistHold = MP.moistHold;
 
-    size_t o = 0;
-    for (int yy = 0; yy < vh; yy++) {
+    // rows only read the world, so bands of rows are built on all cores
+    constexpr int BAND = 16;
+    parallel::forEach((vh + BAND - 1) / BAND, [&](int band) {
+    for (int yy = band * BAND; yy < std::min(vh, (band + 1) * BAND); yy++) {
+        size_t o = size_t(yy) * size_t(vw);
         const int y = y0 + yy;
-        if (y < 0 || y >= H) { std::fill_n(out + o, vw, 0u); o += size_t(vw); continue; }
+        if (y < 0 || y >= H) { std::fill_n(out + o, vw, 0u); continue; }
         const int dl = y <= base ? 0 : std::min(7, int(js::toInt32((y - base) * 9 / (H - base))));
         const ptrdiff_t row = ptrdiff_t(y) * W;
         for (int xx = 0; xx < vw; xx++, o++) {
@@ -77,6 +81,7 @@ void WorldView::begin(const World& world, const std::vector<uint32_t>& flora, co
             out[o] = c;
         }
     }
+    });
 }
 
 // Canvas 'source-atop' fill of rgba(14,20,52,a): only opaque pixels are tinted. The web version

@@ -6,6 +6,7 @@
 #include <format>
 #include <map>
 
+#include "core/Parallel.h"
 #include "io/Gzip.h"
 #include "io/Save.h"
 #include "io/SaveContainer.h"
@@ -191,13 +192,22 @@ TEST(import, local_user_saves) {
 
 // Behaviour fingerprint: the complete state of a fixed world after 3000 ticks. Optimisations must
 // leave it unchanged (a deliberate behaviour change updates the expected value).
-TEST(save, behaviour_fingerprint) {
+static std::string fingerprint(int threads) {
+    parallel::setThreads(threads);
     auto sim = makeSim("FINGERPRINT", 7);
     run(*sim, 3000);
     const io::Snapshot s = io::snapshot(*sim);
+    parallel::setThreads(0);
     uint64_t h = 1469598103934665603ull;
     for (char c : s.json) { h ^= uint8_t(c); h *= 1099511628211ull; }
     for (uint8_t c : s.bin) { h ^= c; h *= 1099511628211ull; }
-    test::note(std::format("fingerprint {:016x} ({} ants, day {})", h, sim->colony->population(), sim->dayNumber()));
-    CHECK_EQ(std::format("{:016x}", h), std::string("f2acba73e2da81cb"));
+    test::note(std::format("{} thread(s): fingerprint {:016x} ({} ants, day {})", threads, h, sim->colony->population(), sim->dayNumber()));
+    return std::format("{:016x}", h);
+}
+
+// Also: the same on one thread and on many (parallel work must not change the outcome).
+TEST(save, behaviour_fingerprint) {
+    const std::string one = fingerprint(1), many = fingerprint(8);
+    CHECK_EQ(one, many);
+    CHECK_EQ(one, std::string("aa6362a8495b82e0"));
 }

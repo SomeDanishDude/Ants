@@ -1,12 +1,15 @@
 # Creates (or replaces) the "Ant Colony" shortcut on the Desktop, pointing at the published game
-# AntColony\dist\AntColony.exe (run tools\publish.ps1 first). The icon comes from the exe itself.
+# AntColony\dist\AntColony.exe. The icon comes from the exe itself. Release builds run this with
+# -OnlyIfMissing, so the shortcut comes back by itself if it was deleted.
+param([switch]$OnlyIfMissing)
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path $PSScriptRoot '..\AntColony\dist\AntColony.exe'
-if (-not (Test-Path $exe)) { throw "Not published yet: $exe (run tools\publish.ps1 first)" }
+$exe = Join-Path $PSScriptRoot '..\..\AntColony\dist\AntColony.exe'
+if (-not (Test-Path $exe)) { throw "Not published yet: $exe (build Release first)" }
 $exe = (Resolve-Path $exe).Path
 
 $desktop = [Environment]::GetFolderPath('Desktop')
 $lnkPath = Join-Path $desktop 'Ant Colony.lnk'
+if ($OnlyIfMissing -and (Test-Path $lnkPath)) { exit 0 }
 $shell = New-Object -ComObject WScript.Shell
 $lnk = $shell.CreateShortcut($lnkPath)
 $lnk.TargetPath = $exe

@@ -171,13 +171,17 @@ void Nav::compute(int f) {
     const int W = w.W, N = w.N;
     const auto& mat = w.mat;
     auto& dist = fields[size_t(f)];
-    std::fill(dist.begin(), dist.end(), NAV_UNKNOWN);
+    // back to "unknown": only the cells the previous search of this field set (much less than the grid)
+    auto& touched = touched_[size_t(f)];
+    for (int i : touched) dist[size_t(i)] = NAV_UNKNOWN;
+    touched.clear();
     int head = 0, tail = 0;
     const std::vector<int> src = sources(f);
     for (int i : src) {
         if (i < 0 || i >= N || dist[size_t(i)] != NAV_UNKNOWN) continue;
         if (!navWalkable(w, i)) continue;
         dist[size_t(i)] = 0;
+        touched.push_back(i);
         q_[size_t(tail++)] = i;
     }
     srcCount[size_t(f)] = tail;
@@ -190,10 +194,11 @@ void Nav::compute(int f) {
             if (nx < 0 || nx >= W) continue;
             const int j = i + NAV_DY[k] * W + NAV_DX[k];
             if (j < 0 || j >= N || dist[size_t(j)] != NAV_UNKNOWN) continue;
-            if (!navWalkable(w, j)) { dist[size_t(j)] = NAV_UNREACH; continue; }
+            if (!navWalkable(w, j)) { dist[size_t(j)] = NAV_UNREACH; touched.push_back(j); continue; }
             // no squeezing diagonally between two solid cells
             if (NAV_DX[k] != 0 && NAV_DY[k] != 0 && mat[i + NAV_DX[k]] != M::AIR && mat[i + NAV_DY[k] * W] != M::AIR) continue;
             dist[size_t(j)] = nd;
+            touched.push_back(j);
             q_[size_t(tail++)] = j;
         }
     }

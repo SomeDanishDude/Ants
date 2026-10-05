@@ -11,6 +11,7 @@ AntColony/bin/
 AntColony/obj/
 AntColony/vcpkg_installed/
 AntColony/dist/
+AntColony/debug-data/
 
 # Test output and private local fixtures (e.g. your own exported colony save)
 AntColony/tests/out/
