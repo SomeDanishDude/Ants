@@ -52,8 +52,8 @@ bool IconAtlas::saveSheet(const std::filesystem::path& path, const sf::Font* fon
         const sf::Vertex q[6] = {{{dx, y}, dark}, {{dx + s * 0.5f + 8, y}, dark}, {{dx + s * 0.5f + 8, y + s * 0.5f + 8}, dark},
                                  {{dx, y}, dark}, {{dx + s * 0.5f + 8, y + s * 0.5f + 8}, dark}, {{dx, y + s * 0.5f + 8}, dark}};
         for (const auto& v : q) bg.append(v);
-        add(icons, ids[k], x, y, s);
-        add(icons, ids[k], dx + 4, y + 4, s * 0.5f);
+        add(icons, ids[k], x, y, s, iconIsGlyph(ids[k]) ? sf::Color(0x3b, 0x30, 0x26) : sf::Color::White);
+        add(icons, ids[k], dx + 4, y + 4, s * 0.5f, iconIsGlyph(ids[k]) ? sf::Color(0xea, 0xdf, 0xca) : sf::Color::White);
     }
     rt.draw(bg);
     sf::RenderStates st;

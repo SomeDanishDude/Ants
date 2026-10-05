@@ -22,6 +22,14 @@ CommandLine CommandLine::parse(const std::vector<std::string>& args) {
         else if (a == "--smoke") { if (auto v = value(i)) cl.smoke = *v; }
         else if (a == "--shot") { if (auto v = value(i)) cl.shot = *v; }
         else if (a == "--icon-sheet") { if (auto v = value(i)) cl.iconSheet = *v; }
+        else if (a == "--data") { (void)value(i); }   // handled in main() before logging starts
+        else if (a == "--load") { if (auto v = value(i)) cl.load = *v; }
+        else if (a == "--tab") { if (auto v = value(i)) cl.tab = *v; }
+        else if (a == "--tool") { if (auto v = value(i)) cl.tool = *v; }
+        else if (a == "--hud") cl.hud = true;
+        else if (a == "--menu") cl.menu = true;
+        else if (a == "--select") cl.select = true;
+        else if (a == "--scale") { if (auto v = value(i)) cl.scale = std::clamp(std::stod(*v), 0.5, 4.0); }
         else if (a == "--seed") { if (auto v = value(i)) cl.seed = *v; }
         else if (a == "--biome") { if (auto v = value(i)) cl.biome = *v; }
         else if (a == "--tick") { if (auto v = value(i)) cl.tick = std::stoll(*v); }

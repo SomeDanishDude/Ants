@@ -106,14 +106,17 @@ void Backdrop::update(const World& world, const Biome& biome, int season, const 
 }
 
 void Backdrop::draw(sf::RenderTarget& t, const Camera& cam, double worldW) const {
-    const double z = cam.zoom, left = cam.left(), top = cam.top();
+    const double z = cam.zoom, top = cam.top();
     // The layer textures hold premultiplied colour after multisample resolve.
     sf::RenderStates st;
     st.blendMode = sf::BlendMode(sf::BlendMode::Factor::One, sf::BlendMode::Factor::OneMinusSrcAlpha);
     for (int L = 0; L < 2; L++) {
         if (!ok_[size_t(L)]) continue;
         const double p = shapes_[size_t(L)].p;
-        const double lx0 = left * p + (worldW / 2) * (1 - p);
+        // Parallax around the view's centre. (The web version anchored it to the view's left edge,
+        // which slid the layer past its right end when zoomed out to the whole world width.)
+        const double viewW = cam.screenW / z;
+        const double lx0 = worldW / 2 + (cam.x - worldW / 2) * p - viewW / 2;
         sf::Sprite s(rt_[size_t(L)].getTexture());
         s.setPosition({float((0 - lx0) * z), float((0 - top) * z)});
         s.setScale({float(z), float(z)});

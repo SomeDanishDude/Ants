@@ -15,6 +15,15 @@
 //   --rand a,b,c,d                  fixed runtime randomness (tests / comparing with the web version)
 //   --roles pips|tint|off            how ant roles are shown (same as the R key)
 //   --icon-sheet out.png            save every pixel icon as a labelled sheet (for review), then exit
+//   --load FILE                     open a .antsave (native or web) instead of a new world
+//   --data DIR                      keep settings, saves and logs in DIR instead of %APPDATA%\AntColony
+//   UI in screenshots (with --shot):
+//      --hud                         draw the HUD (cards, toolbar, notices, legend)
+//      --tab colony|story|manage|upgrades|world|game   open the side panel on that tab
+//      --menu                        show the main menu (over the world)
+//      --select                      select an ant (the inspector card)
+//      --tool inspect|plan|chamber|unplan   active tool (tool options bar)
+//      --scale S                     UI scale (default 1; the game uses the monitor DPI)
 //   --dev                           dev keys in Release builds (always on in Debug builds)
 #include <array>
 #include <cstdint>
@@ -36,6 +45,9 @@ struct CommandLine {
     int runTicks = 0, afterTicks = 0;
     std::optional<std::array<uint32_t, 4>> randState;
     int roles = 0;   // 0 pips, 1 tint, 2 off
+    std::optional<std::string> load, tab, tool;
+    bool hud = false, menu = false, select = false;
+    double scale = 1;
     std::vector<std::string> errors;
 
     static CommandLine parse(const std::vector<std::string>& args);

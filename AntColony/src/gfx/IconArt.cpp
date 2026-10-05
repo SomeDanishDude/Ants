@@ -155,6 +155,86 @@ const std::vector<Def>& defs() {
         {"gallery", {"................", "................", "................", "..kkkkkkkkkkkk..", ".knnnnnnnnnnnnk.", ".knnnnddddnnnnk.",
                      ".knnnddddddnnnk.", ".knnddddddddnnk.", ".knnddddddddnnk.", ".knnddddddddnnk.", ".kntttttttttnnk.", ".knnnnnnnnnnnnk.",
                      "..kkkkkkkkkkkk..", "................", "................", "................"}},
+
+        // ---- UI: tools ----
+        {"inspect", {"................", "....kkkkkk......", "...kGGGGGGk.....", "..kGccwwccGk....", "..kGcwwcccGk....", "..kGcwccccGk....",
+                     "..kGccccccGk....", "..kGccccccGk....", "...kGGGGGGnk....", "....kkkkkknnk...", "..........knnk..", "...........knnk.",
+                     "............knnk", ".............kkk", "................", "................"}},
+        {"chamber", {"................", "................", "................", "................", ".....kkkkkk.....", "...kkttttttkk...",
+                     "..kttNNNNNNttk..", ".ktNNNNNNNNNNtk.", ".ktNNNNNNNNNNtk.", ".ktNNNNNNNNNNtk.", "..kttNNNNNNttk..", "...kkttttttkk...",
+                     ".....kkkkkk.....", "................", "................", "................"}},
+        {"cancel", {"................", "................", "................", "..kkk.....kkk...", "..krrk...krrk...", "...krrk.krrk....",
+                    "....krrkrrk.....", ".....krrrk......", ".....krrrk......", "....krrkrrk.....", "...krrk.krrk....", "..krrk...krrk...",
+                    "..kkk.....kkk...", "................", "................", "................"}},
+        // glyph-style icons are plain white: drawn tinted with the text colour
+        {"panel", {"................", "................", "................", "..wwwwwwwwwwww..", "..wwwwwwwwwwww..", "................",
+                   "................", "..wwwwwwwwwwww..", "..wwwwwwwwwwww..", "................", "................", "..wwwwwwwwwwww..",
+                   "..wwwwwwwwwwww..", "................", "................", "................"}},
+        // ---- UI: buttons ----
+        {"pause", {"................", "................", "................", "....www..www....", "....www..www....", "....www..www....",
+                   "....www..www....", "....www..www....", "....www..www....", "....www..www....", "....www..www....", "....www..www....",
+                   "....www..www....", "................", "................", "................"}},
+        {"play", {"................", "................", "................", ".....w..........", ".....www........", ".....wwwww......",
+                  ".....wwwwwww....", ".....wwwwwwww...", ".....wwwwwwww...", ".....wwwwwww....", ".....wwwww......", ".....www........",
+                  ".....w..........", "................", "................", "................"}},
+        {"continue", {"................", "................", ".......www......", "...w...wwwww....", "..www....wwww...", ".wwwww.....ww...",
+                      "..www......www..", "..ww........ww..", "..ww........ww..", "..www......www..", "...ww......ww...", "...wwww..wwww...",
+                      "....wwwwwwww....", "......wwww......", "................", "................"}},
+        {"import", {"................", "................", ".......ww.......", "......wwww......", ".....wwwwww.....", "....wwwwwwww....",
+                    "...wwwwwwwwww...", "......wwww......", "......wwww......", "......wwww......", "......wwww......", "......wwww......",
+                    "......wwww......", "................", "................", "................"}},
+        {"export", {"................", "................", "......wwww......", "......wwww......", "......wwww......", "......wwww......",
+                    "......wwww......", "......wwww......", "...wwwwwwwwww...", "....wwwwwwww....", ".....wwwwww.....", "......wwww......",
+                    ".......ww.......", "................", "................", "................"}},
+        {"check", {"................", "................", "................", "................", "............ww..", "...........www..",
+                   "..........www...", "..ww.....www....", "..www...www.....", "...www.www......", "....wwwww.......", ".....www........",
+                   "......w.........", "................", "................", "................"}},
+        {"dice", {"................", "................", "..kkkkkkkkkkkk..", "..kwwwwwwwwwwk..", "..kwddwwwwwwwk..", "..kwddwwwwwwwk..",
+                  "..kwwwwwwwwwwk..", "..kwwwwddwwwwk..", "..kwwwwddwwwwk..", "..kwwwwwwwwwwk..", "..kwwwwwwwddwk..", "..kwwwwwwwddwk..",
+                  "..kggggggggggk..", "..kkkkkkkkkkkk..", "................", "................"}},
+        {"globe", {"................", ".....kkkkkk.....", "...kkbbllbbkk...", "..kbbbllllbbbk..", ".kbbbllllllbbbk.", ".kbbllllllbbbbk.",
+                   "kbbblllllbbbbbbk", "kbbbbllllbbbllbk", "kbbbbbllbbblllbk", "kbbbbbbbbblllllk", ".kbbbbbbbbllllk.", ".kbbbbbbbbblllk.",
+                   "..kbbbbbbbbbbk..", "...kkbbbbbbkk...", ".....kkkkkk.....", "................"}},
+        {"save", {"................", ".kkkkkkkkkkkkk..", ".kBkgggggggkBk..", ".kBkggggdggkBBk.", ".kBkggggdggkBBBk", ".kBkkkkkkkkkBBBk",
+                  ".kBBBBBBBBBBBBBk", ".kBBkkkkkkkkkBBk", ".kBkwwwwwwwwwkBk", ".kBkwddddddwwkBk", ".kBkwwwwwwwwwkBk", ".kBkwddddwwwwkBk",
+                  ".kBkwwwwwwwwwkBk", ".kBkwwwwwwwwwkBk", ".kkkkkkkkkkkkkkk", "................"}},
+        {"camera", {"................", "..kkk...kkk.....", ".kGGGk.kGGGk....", ".kGdGk.kGdGk....", ".kGGGk.kGGGk....", "..kkk...kkk.....",
+                    ".kkkkkkkkkk.....", ".kddddddddk...kk", ".kdrddddddkkkkGk", ".kddddddddkGGGGk", ".kddddddddkkkkGk", ".kddddddddk...kk",
+                    ".kkkkkkkkkk.....", "................", "................", "................"}},
+        {"tag", {"................", "................", "................", "................", "....kkkkkkkkkkk.", "...kttttttttttk.",
+                 "..kttkktttttttk.", ".ktttkktttttttk.", ".kttttttttttttk.", "..ktttttttttttk.", "...kttttttttttk.", "....kkkkkkkkkkk.",
+                 "................", "................", "................", "................"}},
+        {"pin", {"................", "......kkkk......", ".....krrrrk.....", "....krwrrrrk....", "....krrrrrrk....", "....krrrrrRk....",
+                 ".....kRRRRk.....", "......kkkk......", ".......dd.......", ".......dd.......", ".......dd.......", ".......d........",
+                 ".......d........", "................", "................", "................"}},
+        {"stopwatch", {"................", ".......kk.......", "......kddk......", ".......kk.......", "....kkkkkkkk....", "...kwwwwwwwwk...",
+                       "..kwwwwdwwwwwk..", "..kwwwwdwwwwwk..", "..kwwwwdwwwwwk..", "..kwwwwddddwwk..", "..kwwwwwwwwwwk..", "..kwwwwwwwwwwk..",
+                       "...kwwwwwwwwk...", "....kkkkkkkk....", "................", "................"}},
+        // ---- UI: weather (the clock card) ----
+        {"sun", {"................", ".......oo.......", "..o....oo....o..", "...o........o...", "......kkkk......", ".....kyyyyk.....",
+                 "....kyyyyyyk....", "oo..kyyyyyyk..oo", "oo..kyyyyyok..oo", "....kyyyyyok....", ".....kyoook.....", "......kkkk......",
+                 "...o........o...", "..o....oo....o..", ".......oo.......", "................"}},
+        {"partly", {"................", "...kkkk.........", "..kyyyyk........", ".kyyyyyyk.......", ".kyyyyyykkkk....", ".kyyyyykwwwwk...",
+                    ".kyyyykkwwwwwk..", "..kyykwwwwwwwwkk", "...kkwwwwwwwwwwk", "..kwwwwwwwwwwwwk", ".kwwwwwwwwwwwwgk", ".kgggggggggggggk",
+                    "..kkkkkkkkkkkkk.", "................", "................", "................"}},
+        {"cloud", {"................", "................", "................", "................", "......kkkk......", ".....kwwwwk.....",
+                   "...kkwwwwwwk....", "..kwwwwwwwwwkk..", ".kwwwwwwwwwwwwk.", "kwwwwwwwwwwwwwwk", "kgwwwwwwwwwwwwgk", "kggggggggggggggk",
+                   ".kkkkkkkkkkkkkk.", "................", "................", "................"}},
+        {"drizzle", {"..kkkk..........", ".kyyyyk.........", "kyyyyyykkkk.....", "kyyyyykwwwwk....", "kyyyykkwwwwwk...", ".kyykwwwwwwwwkk.",
+                     "..kkwwwwwwwwwwk.", ".kwwwwwwwwwwwwk.", "kwwwwwwwwwwwwwgk", "kgggggggggggggGk", ".kkkkkkkkkkkkkk.", "................",
+                     "....b.....b.....", "...b.....b......", "................", "................"}},
+        {"rain", {"................", "......kkkk......", ".....kggggk.....", "...kkggggggk....", "..kggggggggggk..", ".kggggggggggggk.",
+                  "kggggggggggggggk", "kGGGGGGGGGGGGGGk", ".kkkkkkkkkkkkkk.", "................", "..b...b...b.....", ".b...b...b......",
+                  "................", "...b...b...b....", "..b...b...b.....", "................"}},
+        {"storm", {"................", "......kkkk......", ".....kGGGGk.....", "...kkGGGGGGk....", "..kGGGGGGGGGkk..", ".kGGGGGGGGGGGGk.",
+                   "kGGGGGGGGGGGGGGk", "kddddddddddddddk", ".kkkkkkkkkkkkkk.", ".......kyk......", "..b...kyk...b...", ".b...kyyyk..b...",
+                   "......kyk.......", ".....kyk...b....", ".....kk.........", "................"}},
+        {"fog", {"................", "................", "................", "...gggggggggg...", "...GGGGGGGGGG...", "................",
+                 ".ggggggg..gggg..", ".GGGGGGG..GGGG..", "................", "....ggggggggggg.", "....GGGGGGGGGGG.", "................",
+                 "..gggg..ggggggg.", "..GGGG..GGGGGGG.", "................", "................"}},
+        {"snowcloud", {"................", "......kkkk......", ".....kwwwwk.....", "...kkwwwwwwk....", "..kwwwwwwwwwkk..", ".kwwwwwwwwwwwwk.",
+                       "kwwwwwwwwwwwwwwk", "kggggggggggggggk", ".kkkkkkkkkkkkkk.", "................", "..b....b....b...", ".bbb..bbb..bbb..",
+                       "..b....b....b...", "................", "................", "................"}},
     };
     return D;
 }
@@ -192,6 +272,14 @@ IconImage iconImage(const std::string& id) {
         }
     }
     return img;
+}
+
+bool iconIsGlyph(const std::string& id) {
+    const Def* d = findDef(id);
+    if (!d) return false;
+    for (const char* row : d->rows)
+        for (const char* c = row; *c; c++) if (*c != '.' && *c != 'w') return false;
+    return true;
 }
 
 std::vector<std::string> iconProblems() {

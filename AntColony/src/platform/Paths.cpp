@@ -13,7 +13,14 @@ static fs::path ensure(const fs::path& p) {
     return p;
 }
 
+namespace {
+fs::path g_override;
+}
+
+void setAppData(const fs::path& dir) { g_override = dir; }
+
 fs::path appData() {
+    if (!g_override.empty()) return ensure(g_override);
     static const fs::path dir = [] {
         PWSTR raw = nullptr;
         fs::path base;

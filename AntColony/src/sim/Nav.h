@@ -47,7 +47,10 @@ constexpr int NAV_DX[8] = {-1, 0, 1, -1, 1, -1, 0, 1};
 constexpr int NAV_DY[8] = {-1, -1, -1, 0, 0, 1, 1, 1};
 constexpr uint16_t NAV_UNREACH = 65534, NAV_UNKNOWN = 65535;
 
+namespace io { struct SaveCodec; }
+
 class Nav {
+    friend struct io::SaveCodec;
 public:
     explicit Nav(Sim& sim);
 

@@ -30,7 +30,10 @@ const ChronicleEntry* storyEvent(Sim& sim, const std::string& text, const StoryO
 
 std::string roleName(const Ant& a);   // "digger", "forager", "soldier", "winged ant", ...
 
+namespace io { struct SaveCodec; }
+
 class StoryKeeper {
+    friend struct io::SaveCodec;
 public:
     explicit StoryKeeper(Sim& sim);
 

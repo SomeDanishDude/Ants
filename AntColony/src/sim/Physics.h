@@ -10,7 +10,10 @@ namespace ant {
 class Sim;
 class World;
 
+namespace io { struct SaveCodec; }
+
 class Physics {
+    friend struct io::SaveCodec;
 public:
     explicit Physics(Sim& sim);
     void step();

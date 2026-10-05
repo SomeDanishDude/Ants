@@ -17,6 +17,7 @@ struct IconImage {
 const std::vector<std::string>& iconIds();          // every icon, in sheet order
 bool iconExists(const std::string& id);
 IconImage iconImage(const std::string& id);         // unknown ids give the "dot" icon
+bool iconIsGlyph(const std::string& id);           // all white: drawn tinted with the text colour
 std::vector<std::string> iconProblems();            // malformed rows / unknown colour chars (tests)
 
 } // namespace ant

@@ -36,7 +36,10 @@ struct ColonyStats {
 struct DayRecord { int day = 0, ants = 0, brood = 0, food = 0, nest = 0; };
 struct Priority { double forage = 1, dig = 1, nurse = 1; };
 
+namespace io { struct SaveCodec; }
+
 class Colony {
+    friend struct io::SaveCodec;
 public:
     Colony(Sim& sim, const std::string& start = "young");
 

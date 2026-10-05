@@ -11,6 +11,7 @@
 
 #include <windows.h>
 #include <GL/gl.h>
+#include <objbase.h>
 
 #include "app/CommandLine.h"
 #include "app/Game.h"
@@ -139,7 +140,12 @@ int runSmoke(const std::filesystem::path& out) {
 } // namespace
 
 int main(int argc, char** argv) {
+    // --data DIR must apply before the log file opens
+    for (int i = 1; i + 1 < argc; i++)
+        if (std::string(argv[i]) == "--data") ant::paths::setAppData(utf8Path(argv[i + 1]));
     ant::log::open();
+    // COM for the Windows file dialogs (import / export)
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     sf::err().rdbuf(g_sfErr.rdbuf());
     std::vector<std::string> args(argv + 1, argv + argc);
     ant::log::info("AntColony start, SFML {}.{}.{}, args: {}", SFML_VERSION_MAJOR, SFML_VERSION_MINOR, SFML_VERSION_PATCH, args.size());
@@ -155,9 +161,13 @@ int main(int argc, char** argv) {
             ant::log::info("icon sheet {} -> {}", *cl.iconSheet, ok ? "ok" : "FAILED");
             return ok ? 0 : 2;
         }
-        ant::Game game(cl);
-        const int rc = cl.shot ? game.shot() : game.run();
+        int rc = 0;
+        {
+            ant::Game game(cl);
+            rc = cl.shot ? game.shot() : game.run();
+        }
         flushSfmlErrors();
+        if (SUCCEEDED(com)) CoUninitialize();
         return rc;
     } catch (const std::exception& e) {
         flushSfmlErrors();
