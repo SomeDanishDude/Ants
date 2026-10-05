@@ -5,6 +5,7 @@
 #include "core/JsMath.h"
 #include "gfx/ProcArt.h"
 #include "sim/Data.h"
+#include "sim/Weather.h"
 #include "sim/World.h"
 
 namespace ant {
@@ -14,6 +15,8 @@ void Renderer::attach(const std::string& seed, const World& world, const Biome& 
     clouds_.build(art.clouds);
     backdrop_.setShapes(std::move(art.backdrop));
     sky_.setStars(std::move(art.stars));
+    weatherFx_.clear();
+    effects.clear();
     cam.setWorld(world.W, world.H);
     cam.frameStart(focusX, world.surfBase);
 }
@@ -25,7 +28,7 @@ void Renderer::resize(unsigned w, unsigned h) {
 }
 
 void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
-    if (!in.world || !in.flora || !in.biome) return;
+    if (!in.world || !in.flora || !in.biome || !in.weather) return;
     if (!sceneOk_ || scene_.getSize() != out.getSize()) resize(out.getSize().x, out.getSize().y);
     if (!sceneOk_) return;
     const World& world = *in.world;
@@ -33,7 +36,8 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     const double z = cam.zoom;
     const double hour = in.time.hour();
     const double daylight = in.time.daylight();
-    const double cloud = in.cloud;
+    const Weather& weather = *in.weather;
+    const double cloud = weather.cloud;
     const SkyColors sky = skyAt(hour);
     const Rgb grey = shadeRgb({128, 138, 150}, 0.25 + 0.75 * daylight);
     const Rgb greyB = shadeRgb({166, 174, 184}, 0.25 + 0.75 * daylight);
@@ -51,7 +55,7 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     if (horizon > 0) {
         sky_.drawStars(t, z, world.surfBase, sy(0), horizon, daylight, cloud, in.realTime);
         sky_.drawSunMoon(t, hour, horizon, z, cloud);
-        if (in.clouds) clouds_.draw(t, cam, *in.clouds, cloud, daylight, horizon);
+        clouds_.draw(t, cam, weather.clouds, cloud, daylight, horizon);
         const std::array<int, 3> bot = {js::toInt32(skyBot[0]), js::toInt32(skyBot[1]), js::toInt32(skyBot[2])};
         backdrop_.update(world, *in.biome, in.time.season(), bot, light);
         backdrop_.draw(t, cam, world.W);
@@ -62,7 +66,8 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     if (plotEntities) plotEntities(view);
     view.end(world, daylight, cloud);
     view.draw(t, cam);
-    // M2: weather effects (rain/snow, lightning, flash, fog) and effects (splash, ring, soul)
+    weatherFx_.draw(t, cam, view, world, weather, in.realDt, light, effects);
+    effects.draw(t, cam);
     t.display();
 
     sf::Sprite s(t.getTexture());

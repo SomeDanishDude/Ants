@@ -28,14 +28,14 @@ bool Clouds::build(const CloudSet& set) {
     return ok_;
 }
 
-void Clouds::draw(sf::RenderTarget& t, const Camera& cam, const std::vector<CloudInstance>& list,
+void Clouds::draw(sf::RenderTarget& t, const Camera& cam, const std::vector<Cloud>& list,
                   double cloud, double daylight, double horizon) {
     if (!ok_ || list.empty()) return;
     const int tone = cloud > 0.85 ? 2 : cloud > 0.55 ? 1 : 0;
     const double z = cam.zoom, left = cam.left(), top = cam.top(), cw = cam.screenW;
     const sf::Color tint(255, 255, 255, uint8_t(js::round(255 * (0.25 + 0.75 * (0.35 + 0.65 * daylight)))));
     sf::VertexArray va(sf::PrimitiveType::Triangles);
-    for (const CloudInstance& c : list) {
+    for (const Cloud& c : list) {
         const sf::IntRect r = rects_[size_t(tone)][size_t(c.sprite & 15)];
         const double wx = c.x + (cam.x - c.x) * 0.15;
         const double w = r.size.x * c.scale * z, h = r.size.y * c.scale * z;

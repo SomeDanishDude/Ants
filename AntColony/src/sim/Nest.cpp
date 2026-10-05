@@ -8,6 +8,7 @@
 #include "core/Rng.h"
 #include "sim/Materials.h"
 #include "sim/Nav.h"
+#include "sim/Physics.h"
 #include "sim/Plants.h"
 #include "sim/Sim.h"
 #include "sim/Time.h"
@@ -52,7 +53,7 @@ Nest::Nest(Sim& s) : sim(s), world(*s.world) {
     workSeen_.assign(size_t(world.N), 0);
 }
 
-bool Nest::deepUpgrade() const { return false; }   // M3: sim.colony && colony.has('deep')
+bool Nest::deepUpgrade() const { return sim.colonyHas("deep"); }
 
 // ---- Basic queries -------------------------------------------------------------------------
 
@@ -179,7 +180,7 @@ Path Nest::steer(double x, double y, double ang, double len, const SteerOpt& opt
 bool Nest::clearAt(double x, double y, double r, bool started) const {
     const int W = world.W;
     if (x < 6 || x > W - 7 || y > world.H - 10) return false;
-    if (y > world.waterTable - sim.seasonalWT - 14) return false;
+    if (y > world.waterTable - sim.physics->seasonalWT - 14) return false;
     if (started && y - world.surf[size_t(js::toInt32(x))] < 5) return false;
     for (double dy = -r; dy <= r; dy++) {
         for (double dx = -r; dx <= r; dx++) {
@@ -237,7 +238,7 @@ std::vector<int> Nest::chamberCells(int cx, int cy, int rx, int ry) const {
 Chamber* Nest::tryChamber(ChamberType type, double cxIn, double cyIn, int rx, int ry, const ChamberOpt& opts) {
     const int W = world.W;
     const int cx = int(js::round(cxIn)), cy = int(js::round(cyIn));
-    if (cx - rx < 8 || cx + rx > W - 8 || cy + ry > world.waterTable - sim.seasonalWT - 12) return nullptr;
+    if (cx - rx < 8 || cx + rx > W - 8 || cy + ry > world.waterTable - sim.physics->seasonalWT - 12) return nullptr;
     if (cy - ry - world.surf[size_t(cx)] < 8 && !opts.shallowOk) return nullptr;
     std::vector<int> cells = chamberCells(cx, cy, rx, ry);
     for (int i : cells) {

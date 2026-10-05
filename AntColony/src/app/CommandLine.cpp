@@ -1,5 +1,6 @@
 #include "app/CommandLine.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <sstream>
 
@@ -23,6 +24,8 @@ CommandLine CommandLine::parse(const std::vector<std::string>& args) {
         else if (a == "--seed") { if (auto v = value(i)) cl.seed = *v; }
         else if (a == "--biome") { if (auto v = value(i)) cl.biome = *v; }
         else if (a == "--tick") { if (auto v = value(i)) cl.tick = std::stoll(*v); }
+        else if (a == "--weather") { if (auto v = value(i)) cl.weather = *v; }
+        else if (a == "--run") { if (auto v = value(i)) cl.runTicks = std::max(0, std::stoi(*v)); }
         else if (a == "--show") {
             if (auto v = value(i)) {
                 std::stringstream ss(*v);

@@ -13,6 +13,7 @@
 #include "sim/Data.h"
 #include "sim/Plants.h"
 #include "sim/Sim.h"
+#include "sim/Weather.h"
 #include "sim/World.h"
 
 using namespace ant;
@@ -173,7 +174,7 @@ TEST(golden, clouds_backdrop_stars) {
     }
 }
 
-// Sim construction up to the clock and the starting weather (nest/colony/weather.next follow in M2/M3).
+// Sim construction: clock and starting weather (state, next state from the runtime RNG, time left).
 TEST(golden, sim_start) {
     for (const auto& c : cases()) {
         SimOptions o;
@@ -186,6 +187,8 @@ TEST(golden, sim_start) {
         CHECK_EQ(sim.speciesKey, c["speciesKey"].get<std::string>());
         CHECK_EQ(sim.startDay, s["startDay"].get<int>());
         CHECK_EQ(sim.time.tick, s["tick"].get<int64_t>());
-        CHECK_EQ(sim.weatherState, s["weather"][0].get<std::string>());
+        CHECK_EQ(std::string(sim.weather->def().key), s["weather"][0].get<std::string>());
+        CHECK_EQ(std::string(weatherDef(sim.weather->next).key), s["weather"][1].get<std::string>());
+        CHECK_EQ(sim.weather->timeLeft, s["weather"][2].get<double>());
     }
 }

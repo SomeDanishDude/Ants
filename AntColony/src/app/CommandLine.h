@@ -7,6 +7,8 @@
 //   --seed S  --biome B             world to open (default: random)
 //   --tick T                        clock tick (default: the world's start time)
 //   --show plan,moisture,trails     start with these overlays on (same as the P / M / T keys)
+//   --weather KEY                   force a weather state for the first day (clear, rain, storm, deluge, ...)
+//   --run N                         with --shot: simulate N ticks before taking the picture
 //   --dev                           dev keys in Release builds (always on in Debug builds)
 #include <array>
 #include <cstdint>
@@ -24,6 +26,8 @@ struct CommandLine {
     std::string seed, biome;
     std::optional<int64_t> tick;
     bool showPlan = false, showMoisture = false, showTrails = false;
+    std::optional<std::string> weather;
+    int runTicks = 0;
     std::vector<std::string> errors;
 
     static CommandLine parse(const std::vector<std::string>& args);

@@ -7,7 +7,9 @@
 #include "core/JsMath.h"
 #include "sim/Data.h"
 #include "sim/Nest.h"
+#include "sim/Physics.h"
 #include "sim/Plants.h"
+#include "sim/Weather.h"
 #include "sim/World.h"
 
 namespace ant {
@@ -31,6 +33,7 @@ Sim::Sim(const SimOptions& opts) {
 
     // runtime randomness is seeded from the OS (true randomness), world shape from the seed
     rand = Rng(opts.randState ? *opts.randState : cryptoState());
+    fast = FastRng(opts.fastState ? *opts.fastState : cryptoState());
 
     world = std::make_unique<World>(opts.W, opts.H);
     Rng terrainRng = rng.fork("terrain");
@@ -46,16 +49,59 @@ Sim::Sim(const SimOptions& opts) {
     const int startSeason = opts.startSeason ? *opts.startSeason : (rng.chance(0.75) ? 0 : 1);
     startDay = startSeason * SEASON_DAYS + (startSeason == 0 ? rng.irange(0, 3) : rng.irange(0, 4));
     time.tick = int64_t(startDay) * DAY_TICKS + int64_t(js::round(7.2 * HOUR_TICKS));
-    static const std::array<std::string, 4> startWeather = {"clear", "partly", "clear", "overcast"};
-    weatherState = rng.pick(startWeather);
-    // M2: weather.next = weather.pickNext(rand); physics
+    weather = std::make_unique<Weather>(*this);
+    static const std::array<WeatherState, 4> startWeather = {WeatherState::Clear, WeatherState::Partly, WeatherState::Clear, WeatherState::Overcast};
+    weather->state = rng.pick(startWeather);
+    weather->next = weather->pickNext(rand);
+    physics = std::make_unique<Physics>(*this);
+    events = EventsState{};                 // M4: the Events subsystem
     nest = std::make_unique<Nest>(*this);
     Rng nestRng = rng.fork("nest");
     nest->foundColony(nestRng);
-    // M3: nav; colony    M4: creatures, story keeper
-    plants->update(rand, time.season(), 0, 0, 0);
+    // M3: nav, colony, nav.computeAll()    M4: creatures, story keeper
+    chronicleReady = true;
+    speedCap = 64;
+    plants->update(rand, time.season(), weather->droughtDays, events->mastDays, 0);
 }
 
 Sim::~Sim() = default;
+
+bool Sim::colonyHas(std::string_view) const { return false; }   // M3: colony upgrades
+
+void Sim::tick() {
+    const int64_t t = time.tick;
+    time.tick++;
+    weather->update();
+    physics->step();
+    if (t % 30 == 0) nest->update();
+    // M3: nav.tick(), colony.update()    M4: creatures.update(), storyKeeper.update() at t % 30 == 15
+    if (t % 30 == 0) plants->update(rand, time.season(), weather->droughtDays, events->mastDays, 30.0 / DAY_TICKS);
+    if (plants->drawnSeason != time.season() || (plants->dirty && t % 120 == 0)) plants->render(time.season());
+    // M4: events.update()
+    // pheromone evaporation (sliced)
+    if ((t & 7) == 0) decayPheromone(t >> 3);
+    // spring thaw raises the water table a little
+    if (t % 600 == 0) {
+        const int s = time.season(), d = time.dayOfSeason();
+        physics->seasonalWT = s == 0 ? js::round(18 * (1 - double(d) / SEASON_DAYS)) : s == 3 ? js::round(10.0 * d / SEASON_DAYS) : 0;
+    }
+}
+
+void Sim::decayPheromone(int64_t k) {
+    World& w = *world;
+    auto& pher = w.pher;
+    const int W = w.W;
+    const int y0 = std::max(0, w.minSurf - 80);
+    const double y1 = std::min<double>(w.H, w.surfBase + 60);
+    const int slices = 8, s = int(k % slices);
+    const double decay = colonyHas("trails") ? 0.985 : 0.97;
+    for (int y = y0 + s; y < y1; y += slices) {
+        const int row = y * W;
+        for (int x = 0; x < W; x++) {
+            const double v = pher[row + x];   // Float32Array read: compare in double like the JS
+            if (v > 0) pher[row + x] = v < 0.01 ? 0.0f : float(v * decay);
+        }
+    }
+}
 
 } // namespace ant

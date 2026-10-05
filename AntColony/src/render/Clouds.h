@@ -7,15 +7,14 @@
 #include "gfx/ProcArt.h"
 #include "render/Camera.h"
 #include "render/Sfml.h"
+#include "sim/Weather.h"
 
 namespace ant {
-
-struct CloudInstance { double x = 0, y = 0; int sprite = 0; double scale = 1, speed = 1; };
 
 class Clouds {
 public:
     bool build(const CloudSet& set);
-    void draw(sf::RenderTarget& t, const Camera& cam, const std::vector<CloudInstance>& list,
+    void draw(sf::RenderTarget& t, const Camera& cam, const std::vector<Cloud>& list,
               double cloud, double daylight, double horizon);
 
 private:

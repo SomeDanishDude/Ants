@@ -1,8 +1,10 @@
 #include "app/Game.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <format>
 
 #include "core/JsMath.h"
 #include "platform/Log.h"
@@ -10,9 +12,14 @@
 #include "sim/Data.h"
 #include "sim/Nest.h"
 #include "sim/Plants.h"
+#include "sim/Weather.h"
 #include "sim/World.h"
 
 namespace ant {
+
+namespace {
+constexpr double TPS = 60;   // simulation ticks per real second at 1x
+}
 
 Game::Game(const CommandLine& cl) : cl_(cl) {}
 Game::~Game() = default;
@@ -25,26 +32,17 @@ void Game::newWorld() {
     if (cl_.tick) sim_->time.tick = *cl_.tick;
     const World& w = *sim_->world;
     log::info("world {} biome={} species={} startDay={} weather={}", sim_->seed, sim_->biomeKey, sim_->speciesKey,
-              sim_->startDay, sim_->weatherState);
-    sim_->plants->render(sim_->time.season());
-
-    // Initial cloud field exactly like Weather.updateClouds() fills an empty sky (M2 moves this into Weather).
-    clouds_.clear();
-    Rng& rng = sim_->rand;
-    const int target = int(js::round(3 + cloud_ * 20));
-    for (int n = 0; n < target; n++) {
-        CloudInstance c;
-        c.x = rng.range(-50, w.W + 50);
-        c.y = rng.range(8, w.surfBase * 0.42);
-        c.sprite = rng.integer(16);
-        c.scale = rng.range(0.8, 1.6);
-        c.speed = rng.range(0.6, 1.4);
-        clouds_.push_back(c);
+              sim_->startDay, sim_->weather->def().key);
+    if (cl_.weather) {
+        if (const auto s = weatherFromKey(*cl_.weather)) sim_->weather->force(*s, 1.0);   // a whole day, for screenshots/tests
+        else log::info("unknown weather {}", *cl_.weather);
     }
+    sim_->plants->render(sim_->time.season());
     renderer_.attach(sim_->seed, w, *sim_->biome, focusX());
     renderer_.view.show.plan = cl_.showPlan;
     renderer_.view.show.moisture = cl_.showMoisture;
     renderer_.view.show.pher = cl_.showTrails;
+    acc_ = 0;
 }
 
 // The camera starts on the first nest entrance (like the web renderer's attach()).
@@ -53,20 +51,79 @@ double Game::focusX() const {
     return ents.empty() ? sim_->world->W / 2.0 : double(ents[0].x);
 }
 
-FrameInputs Game::inputs(double realTime) const {
+FrameInputs Game::inputs(double realTime, double realDt) const {
     FrameInputs in;
     in.world = sim_->world.get();
     in.flora = &sim_->plants->flora;
     in.biome = sim_->biome;
+    in.weather = sim_->weather.get();
     in.time = sim_->time;
-    in.cloud = cloud_;
-    in.clouds = &clouds_;
     in.realTime = realTime;
+    in.realDt = realDt;
     return in;
+}
+
+void Game::advance(double dt) {
+    acc_ += dt * TPS * speed_;
+    const auto t0 = std::chrono::steady_clock::now();
+    while (acc_ >= 1) {
+        sim_->tick();
+        acc_ -= 1;
+        // keep the frame responsive: drop the backlog after 24 ms of simulation
+        if (std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(24)) { acc_ = 0; break; }
+    }
+}
+
+// Sim -> presentation messages. M5 turns these into notices, banners and markers.
+void Game::drainOutbox() {
+    for (const SimEvent& ev : sim_->outbox) {
+        switch (ev.kind) {
+            case SimEvent::Kind::Effect: {
+                Effect e;
+                e.kind = ev.a == "soul" ? Effect::Kind::Soul : Effect::Kind::Ring;
+                e.x = ev.x; e.y = ev.y; e.t = ev.life; e.T = ev.life;
+                if (ev.r0 > 0) e.r0 = ev.r0;
+                e.color = ev.color;
+                renderer_.effects.add(e);
+                break;
+            }
+            case SimEvent::Kind::WeatherChanged:
+                log::info("weather: {} (was {}){}", ev.a, ev.b, ev.forced ? " [forced]" : "");
+                break;
+            case SimEvent::Kind::StormWarning:
+                log::info("storm warning: {} is coming", ev.a);
+                break;
+            case SimEvent::Kind::Lightning:
+                log::info("lightning at {},{}", ev.x, ev.y);
+                break;
+            case SimEvent::Kind::Story:
+                log::info("story day {} {}: {}", ev.entry.day, ev.entry.clock, ev.entry.text);
+                break;
+            default:
+                log::info("event: {}", ev.text);
+                break;
+        }
+    }
+    sim_->outbox.clear();
+}
+
+std::string Game::title() const {
+    const Weather& w = *sim_->weather;
+    static const char* SEASONS[] = {"Spring", "Summer", "Autumn", "Winter"};
+    const std::string spd = speed_ == 0 ? "paused" : std::format("{}x", speed_);
+    return std::format("Ant Colony - Day {} {} - {} - {} {:.0f}C - {}", sim_->dayNumber(), sim_->time.clock(),
+                       SEASONS[sim_->time.season()], w.label(), w.temp, spd);
+}
+
+void Game::setSpeed(int s) {
+    if (s > 0) lastSpeed_ = s;
+    speed_ = s;
 }
 
 int Game::shot() {
     newWorld();
+    for (int k = 0; k < cl_.runTicks; k++) sim_->tick();
+    drainOutbox();
     sf::RenderTexture rt;
     if (!rt.resize({unsigned(cl_.shotW), unsigned(cl_.shotH)})) { log::info("FAIL shot RenderTexture"); return 3; }
     renderer_.resize(unsigned(cl_.shotW), unsigned(cl_.shotH));
@@ -76,12 +133,17 @@ int Game::shot() {
         renderer_.cam.y = (*cl_.cam)[1];
         renderer_.cam.zoom = (*cl_.cam)[2];
     }
-    rt.clear();
-    renderer_.frame(rt, inputs(0));
+    // Let falling rain/snow fill the view first (drops spawn at the top and need ~100 frames to land).
+    const int warmup = sim_->weather->rain > 0.02 ? 150 : 0;
+    for (int f = 0; f <= warmup; f++) {
+        rt.clear();
+        renderer_.frame(rt, inputs(f / 60.0, 1.0 / 60));
+    }
     rt.display();
     const auto path = std::filesystem::path(reinterpret_cast<const char8_t*>(cl_.shot->c_str()));
     const bool ok = savePng(rt, path);
-    log::info("shot {} cam {:.1f},{:.1f},{} -> {}", sim_->seed, renderer_.cam.x, renderer_.cam.y, renderer_.cam.zoom, ok ? "ok" : "FAILED");
+    log::info("shot {} after {} ticks ({}) cam {:.1f},{:.1f},{} -> {}", sim_->seed, cl_.runTicks, title(), renderer_.cam.x,
+              renderer_.cam.y, renderer_.cam.zoom, ok ? "ok" : "FAILED");
     return ok ? 0 : 2;
 }
 
@@ -100,7 +162,7 @@ void Game::handleEvent(sf::RenderWindow& window, const sf::Event& ev) {
         return;
     }
     if (const auto* b = ev.getIf<sf::Event::MouseButtonPressed>()) {
-        // M1 has only the Inspect tool, so any button pans (later: middle/right, or left with Inspect)
+        // only the Inspect tool exists so far, so any button pans (later: middle/right, or left with Inspect)
         drag_ = {true, false, double(b->position.x), double(b->position.y), cam.x, cam.y};
         return;
     }
@@ -120,24 +182,28 @@ void Game::handleEvent(sf::RenderWindow& window, const sf::Event& ev) {
     if (const auto* t = ev.getIf<sf::Event::TextEntered>()) {
         const char32_t c = t->unicode;
         const double cx = cam.screenW / 2.0, cy = cam.screenH / 2.0;
+        static const int SPEEDS[] = {1, 2, 4, 8, 16, 32};
         if (c == U'+' || c == U'=') cam.zoomAt(cx, cy, 1);
         else if (c == U'-' || c == U'_') cam.zoomAt(cx, cy, -1);
         else if (c == U'p' || c == U'P') renderer_.view.show.plan = !renderer_.view.show.plan;
         else if (c == U'm' || c == U'M') renderer_.view.show.moisture = !renderer_.view.show.moisture;
         else if (c == U't' || c == U'T') renderer_.view.show.pher = !renderer_.view.show.pher;
+        else if (c == U' ') setSpeed(speed_ == 0 ? lastSpeed_ : 0);
+        else if (c >= U'1' && c <= U'6') setSpeed(SPEEDS[c - U'1']);
         return;
     }
     if (const auto* k = ev.getIf<sf::Event::KeyPressed>()) {
-        if (cl_.dev) {
-            // dev: scrub the clock by an hour, new random world
-            if (k->code == sf::Keyboard::Key::PageUp) sim_->time.tick += int64_t(HOUR_TICKS);
-            if (k->code == sf::Keyboard::Key::PageDown) sim_->time.tick = std::max<int64_t>(0, sim_->time.tick - int64_t(HOUR_TICKS));
-            if (k->code == sf::Keyboard::Key::F5) { cl_.seed.clear(); newWorld(); renderer_.resize(window.getSize().x, window.getSize().y); }
-            if (k->code == sf::Keyboard::Key::PageUp || k->code == sf::Keyboard::Key::PageDown) {
-                if (sim_->plants->drawnSeason != sim_->time.season()) sim_->plants->render(sim_->time.season());
-                log::info("dev: day {} {}", sim_->time.day(), sim_->time.clock());
-            }
+        if (!cl_.dev) return;
+        using K = sf::Keyboard::Key;
+        // dev: scrub the clock by an hour, force the next weather state, new random world
+        if (k->code == K::PageUp) sim_->time.tick += int64_t(HOUR_TICKS);
+        if (k->code == K::PageDown) sim_->time.tick = std::max<int64_t>(0, sim_->time.tick - int64_t(HOUR_TICKS));
+        if (k->code == K::PageUp || k->code == K::PageDown) log::info("dev: day {} {}", sim_->time.day(), sim_->time.clock());
+        if (k->code == K::F6) {
+            const auto s = WeatherState((int(sim_->weather->state) + 1) % int(WeatherState::Count));
+            sim_->weather->force(s);
         }
+        if (k->code == K::F5) { cl_.seed.clear(); cl_.weather.reset(); newWorld(); renderer_.resize(window.getSize().x, window.getSize().y); }
     }
 }
 
@@ -165,14 +231,19 @@ int Game::run() {
     renderer_.resize(window.getSize().x, window.getSize().y);
     renderer_.cam.frameStart(focusX(), sim_->world->surfBase);
     sf::Clock clock, frameClock;
+    double titleT = 1;
     while (window.isOpen()) {
         while (const std::optional ev = window.pollEvent()) handleEvent(window, *ev);
         if (!window.isOpen()) break;
-        const double dt = frameClock.restart().asSeconds();
+        const double dt = std::min(0.1, double(frameClock.restart().asSeconds()));
+        advance(dt);
+        drainOutbox();
         panKeys(dt);
         window.clear();
-        renderer_.frame(window, inputs(clock.getElapsedTime().asSeconds()));
+        renderer_.frame(window, inputs(clock.getElapsedTime().asSeconds(), dt));
         window.display();
+        titleT += dt;
+        if (titleT > 0.25) { titleT = 0; window.setTitle(title()); }   // M5: the clock card replaces this
     }
     return 0;
 }

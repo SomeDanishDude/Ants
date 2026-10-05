@@ -1,6 +1,7 @@
 // AntTests.exe — runs headless tests. Usage:
 //   AntTests                 run everything
 //   AntTests golden core     run only the listed groups
+//   AntTests physics.lightning_strike   run single tests (group.name)
 // Exit code 0 = all passed, 1 = failures.
 #include "Test.h"
 
@@ -52,7 +53,7 @@ int main(int argc, char** argv) {
     int ran = 0, failedCases = 0;
     const auto t0 = std::chrono::steady_clock::now();
     for (auto& c : test::registry()) {
-        if (!groups.empty() && !groups.count(c.group)) continue;
+        if (!groups.empty() && !groups.count(c.group) && !groups.count(c.group + "." + c.name)) continue;
         std::printf("[%s] %s\n", c.group.c_str(), c.name.c_str());
         std::fflush(stdout);
         test::g_caseFails = 0;

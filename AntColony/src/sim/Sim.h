@@ -1,14 +1,17 @@
 #pragma once
 // Sim: owns every subsystem and advances them one tick at a time (port of sim.js).
 // Construction order matches the JS exactly, because the seed RNG is shared between the steps.
-// Subsystems are added milestone by milestone: M1 = world, plants, clock; M2 weather + physics;
-// M3 nest, nav, colony; M4 creatures, events, story.
+// Subsystems are added milestone by milestone: M1 = world, plants, clock, nest founding;
+// M2 weather + physics; M3 nav + colony; M4 creatures, events, story keeper.
 #include <array>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <vector>
 
 #include "core/Rng.h"
+#include "sim/SimEvents.h"
 #include "sim/Time.h"
 
 namespace ant {
@@ -16,6 +19,8 @@ namespace ant {
 class World;
 class Plants;
 class Nest;
+class Weather;
+class Physics;
 struct Biome;
 struct Species;
 
@@ -24,27 +29,42 @@ struct SimOptions {
     std::string biome, species;             // empty / unknown = picked from the seed
     int W = 1280, H = 640;
     std::optional<std::array<uint32_t, 4>> randState;   // runtime randomness; default = OS entropy
+    std::optional<std::array<uint32_t, 4>> fastState;   // physics randomness; default = OS entropy
     std::optional<int> startSeason;
 };
+
+// M4: replaced by the Events subsystem (random events); these are the fields others read.
+struct EventsState { double mastDays = 0, droughtDays = 0, tempShift = 0; };
 
 class Sim {
 public:
     explicit Sim(const SimOptions& opts = {});
     ~Sim();
 
+    void tick();
+    int dayNumber() const { return time.day() - startDay + 1; }
+    bool colonyHas(std::string_view upgrade) const;   // colony.has(id); M3
+
     std::string seed, biomeKey, speciesKey;
     const Biome* biome = nullptr;
     const Species* species = nullptr;
     Rng rand;                               // runtime randomness (OS-seeded unless given)
+    FastRng fast;                           // physics randomness (replaces Math.random)
     std::unique_ptr<World> world;
     std::unique_ptr<Plants> plants;
     int startDay = 0;
     Time time;
-    std::string weatherState;               // M2: becomes the Weather subsystem
-    double seasonalWT = 0;                  // M2: physics.seasonalWT (spring thaw raises the water table)
+    std::unique_ptr<Weather> weather;
+    std::unique_ptr<Physics> physics;
+    std::optional<EventsState> events;
     std::unique_ptr<Nest> nest;
+    std::vector<ChronicleEntry> chronicle;
+    bool chronicleReady = false;            // story events are dropped while constructing (like the JS)
+    int speedCap = 64;
+    std::vector<SimEvent> outbox;           // drained by the presentation every frame
 
-    int dayNumber() const { return time.day() - startDay + 1; }
+private:
+    void decayPheromone(int64_t k);
 };
 
 } // namespace ant
