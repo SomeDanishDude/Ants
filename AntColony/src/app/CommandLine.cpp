@@ -23,6 +23,18 @@ CommandLine CommandLine::parse(const std::vector<std::string>& args) {
         else if (a == "--seed") { if (auto v = value(i)) cl.seed = *v; }
         else if (a == "--biome") { if (auto v = value(i)) cl.biome = *v; }
         else if (a == "--tick") { if (auto v = value(i)) cl.tick = std::stoll(*v); }
+        else if (a == "--show") {
+            if (auto v = value(i)) {
+                std::stringstream ss(*v);
+                std::string item;
+                while (std::getline(ss, item, ',')) {
+                    if (item == "plan") cl.showPlan = true;
+                    else if (item == "moisture") cl.showMoisture = true;
+                    else if (item == "trails") cl.showTrails = true;
+                    else cl.errors.push_back("unknown overlay " + item);
+                }
+            }
+        }
         else if (a == "--size") {
             if (auto v = value(i)) {
                 int w = 0, h = 0;

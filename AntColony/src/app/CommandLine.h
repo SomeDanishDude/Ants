@@ -6,6 +6,7 @@
 //      --cam x,y,zoom                camera centre in cells + zoom (default: the start view)
 //   --seed S  --biome B             world to open (default: random)
 //   --tick T                        clock tick (default: the world's start time)
+//   --show plan,moisture,trails     start with these overlays on (same as the P / M / T keys)
 //   --dev                           dev keys in Release builds (always on in Debug builds)
 #include <array>
 #include <cstdint>
@@ -22,6 +23,7 @@ struct CommandLine {
     std::optional<std::array<double, 3>> cam;
     std::string seed, biome;
     std::optional<int64_t> tick;
+    bool showPlan = false, showMoisture = false, showTrails = false;
     std::vector<std::string> errors;
 
     static CommandLine parse(const std::vector<std::string>& args);

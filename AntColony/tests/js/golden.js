@@ -2,6 +2,7 @@
 // Paste into the web prototype's page (served by tools/serve.ps1) and call:
 //   antGoldenCore()                 -> RNG / noise / hash / LUT reference values
 //   antGoldenWorld(cases)           -> per-stage world/plant/nest/colony fingerprints
+//   antGoldenNest(cases)            -> nest plan right after founding (no colony yet)
 // The C++ AntTests computes the same FNV-1a fingerprints in the same order and must match exactly.
 // This file is never loaded by the game itself; it does not modify the prototype.
 (function (AS) {
@@ -65,6 +66,38 @@
     }
   }
 
+  function hashNest(h, nest) {
+    for (const ch of nest.chambers) { h.f64(ch.id); h.str(ch.type); h.f64(ch.cx); h.f64(ch.cy); h.f64(ch.rx); h.f64(ch.ry); for (const i of ch.cells) h.f64(i); }
+    for (const e of nest.entrances) { h.f64(e.x); h.f64(e.y); }
+    for (const i of nest.planned) h.f64(i);
+    for (const p of nest.tunnelPts) { h.f64(p[0]); h.f64(p[1]); }
+    h.f64(nest.pct); h.f64(nest.frontier.length);
+  }
+
+  // Nest founding alone: the Sim built with nest but without nav/colony/creatures/story (M1 stage of the port).
+  window.antGoldenNest = function (cases) {
+    const results = [];
+    for (const c of cases) {
+      const saved = { Nav: AS.Nav, Colony: AS.Colony, Creatures: AS.Creatures, StoryKeeper: AS.StoryKeeper };
+      AS.Nav = AS.Colony = AS.Creatures = AS.StoryKeeper = undefined;
+      let sim;
+      try { sim = new AS.Sim({ seed: c.seed, biome: c.biome, randState: [1, 2, 3, 4] }); } finally { Object.assign(AS, saved); }
+      const nest = sim.nest;
+      results.push({
+        seed: c.seed, biome: c.biome || null,
+        nest: one((h) => hashNest(h, nest)),
+        chambers: nest.chambers.map((ch) => [ch.type, ch.cx, ch.cy, ch.rx, ch.ry, ch.cells.length, ch.floorY, ch.cap]),
+        entrances: nest.entrances.map((e) => [e.x, e.y, e.shaft ? e.shaft.length : 0]),
+        planned: nest.planned.length, tunnelPts: nest.tunnelPts.length,
+        frontier: nest.frontier.length, workCells: nest.workCells.length, pct: nest.pct, totalPlan: nest.totalPlan,
+        frontierHash: one((h) => { for (const i of nest.frontier) h.f64(i); for (const i of nest.workCells) h.f64(i); }),
+        flags: one((h) => h.arr(sim.world.flags)),
+        chamberMap: one((h) => h.arr(nest.chamberMap)),
+      });
+    }
+    return results;
+  };
+
   window.antGoldenWorld = function (cases) {
     const results = [];
     for (const c of cases) {
@@ -95,13 +128,7 @@
         startDay: sim.startDay, tick: sim.time.tick, weather: [sim.weather.state, sim.weather.next, sim.weather.timeLeft],
         rand: sim.rand.getState().map((v) => v >>> 0),
         world: one((h) => hashWorldArrays(h, w)),
-        nest: one((h) => {
-          for (const ch of nest.chambers) { h.f64(ch.id); h.str(ch.type); h.f64(ch.cx); h.f64(ch.cy); h.f64(ch.rx); h.f64(ch.ry); for (const i of ch.cells) h.f64(i); }
-          for (const e of nest.entrances) { h.f64(e.x); h.f64(e.y); }
-          for (const i of nest.planned) h.f64(i);
-          for (const p of nest.tunnelPts) { h.f64(p[0]); h.f64(p[1]); }
-          h.f64(nest.pct); h.f64(nest.frontier.length);
-        }),
+        nest: one((h) => hashNest(h, nest)),
         chambers: nest.chambers.map((ch) => [ch.type, ch.cx, ch.cy, ch.rx, ch.ry, ch.cells.length]),
         entrances: nest.entrances.map((e) => [e.x, e.y]),
         colony: one((h) => {

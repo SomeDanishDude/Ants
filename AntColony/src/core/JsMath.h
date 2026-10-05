@@ -31,6 +31,24 @@ inline int16_t toI16(double x) { return static_cast<int16_t>(static_cast<uint16_
 // Math.imul
 inline uint32_t imul(uint32_t a, uint32_t b) { return a * b; }
 
+// Math.hypot(a, b) exactly as V8 computes it (normalise by the larger value, Kahan-summed squares).
+inline double hypot(double a, double b) {
+    if (std::isnan(a) || std::isnan(b)) return (std::isinf(a) || std::isinf(b)) ? INFINITY : NAN;
+    const double fa = std::fabs(a), fb = std::fabs(b);
+    const double mx = fa > fb ? fa : fb;
+    if (std::isinf(mx)) return INFINITY;
+    if (mx == 0) return 0;
+    double sum = 0, comp = 0;
+    for (double v : {fa, fb}) {
+        const double n = v / mx;
+        const double summand = n * n - comp;
+        const double prelim = sum + summand;
+        comp = (prelim - sum) - summand;
+        sum = prelim;
+    }
+    return std::sqrt(sum) * mx;
+}
+
 inline double clamp(double v, double a, double b) { return v < a ? a : (v > b ? b : v); }
 inline double lerp(double a, double b, double t) { return a + (b - a) * t; }
 inline double smooth(double t) { return t * t * (3 - 2 * t); }

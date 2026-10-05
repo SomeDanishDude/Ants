@@ -15,6 +15,7 @@ namespace ant {
 
 class World;
 class Plants;
+class Nest;
 struct Biome;
 struct Species;
 
@@ -40,6 +41,8 @@ public:
     int startDay = 0;
     Time time;
     std::string weatherState;               // M2: becomes the Weather subsystem
+    double seasonalWT = 0;                  // M2: physics.seasonalWT (spring thaw raises the water table)
+    std::unique_ptr<Nest> nest;
 
     int dayNumber() const { return time.day() - startDay + 1; }
 };

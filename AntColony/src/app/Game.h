@@ -20,6 +20,7 @@ public:
 
 private:
     void newWorld();
+    double focusX() const;
     FrameInputs inputs(double realTime) const;
     void handleEvent(sf::RenderWindow& window, const sf::Event& ev);
     void panKeys(double dt);

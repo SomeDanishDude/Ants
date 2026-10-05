@@ -8,6 +8,7 @@
 #include "platform/Log.h"
 #include "render/Screenshot.h"
 #include "sim/Data.h"
+#include "sim/Nest.h"
 #include "sim/Plants.h"
 #include "sim/World.h"
 
@@ -40,7 +41,16 @@ void Game::newWorld() {
         c.speed = rng.range(0.6, 1.4);
         clouds_.push_back(c);
     }
-    renderer_.attach(sim_->seed, w, *sim_->biome, w.W / 2.0);   // M3: frame the nest entrance
+    renderer_.attach(sim_->seed, w, *sim_->biome, focusX());
+    renderer_.view.show.plan = cl_.showPlan;
+    renderer_.view.show.moisture = cl_.showMoisture;
+    renderer_.view.show.pher = cl_.showTrails;
+}
+
+// The camera starts on the first nest entrance (like the web renderer's attach()).
+double Game::focusX() const {
+    const auto& ents = sim_->nest->entrances;
+    return ents.empty() ? sim_->world->W / 2.0 : double(ents[0].x);
 }
 
 FrameInputs Game::inputs(double realTime) const {
@@ -60,7 +70,7 @@ int Game::shot() {
     sf::RenderTexture rt;
     if (!rt.resize({unsigned(cl_.shotW), unsigned(cl_.shotH)})) { log::info("FAIL shot RenderTexture"); return 3; }
     renderer_.resize(unsigned(cl_.shotW), unsigned(cl_.shotH));
-    renderer_.cam.frameStart(sim_->world->W / 2.0, sim_->world->surfBase);
+    renderer_.cam.frameStart(focusX(), sim_->world->surfBase);
     if (cl_.cam) {
         renderer_.cam.x = (*cl_.cam)[0];
         renderer_.cam.y = (*cl_.cam)[1];
@@ -153,7 +163,7 @@ int Game::run() {
     sf::RenderWindow window(sf::VideoMode({1600u, 900u}), "Ant Colony", sf::Style::Default, sf::State::Windowed);
     window.setVerticalSyncEnabled(true);
     renderer_.resize(window.getSize().x, window.getSize().y);
-    renderer_.cam.frameStart(sim_->world->W / 2.0, sim_->world->surfBase);
+    renderer_.cam.frameStart(focusX(), sim_->world->surfBase);
     sf::Clock clock, frameClock;
     while (window.isOpen()) {
         while (const std::optional ev = window.pollEvent()) handleEvent(window, *ev);

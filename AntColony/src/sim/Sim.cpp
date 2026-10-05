@@ -6,6 +6,7 @@
 
 #include "core/JsMath.h"
 #include "sim/Data.h"
+#include "sim/Nest.h"
 #include "sim/Plants.h"
 #include "sim/World.h"
 
@@ -48,7 +49,10 @@ Sim::Sim(const SimOptions& opts) {
     static const std::array<std::string, 4> startWeather = {"clear", "partly", "clear", "overcast"};
     weatherState = rng.pick(startWeather);
     // M2: weather.next = weather.pickNext(rand); physics
-    // M3: nest.foundColony(rng.fork("nest")); nav; colony    M4: creatures, story keeper
+    nest = std::make_unique<Nest>(*this);
+    Rng nestRng = rng.fork("nest");
+    nest->foundColony(nestRng);
+    // M3: nav; colony    M4: creatures, story keeper
     plants->update(rand, time.season(), 0, 0, 0);
 }
 
