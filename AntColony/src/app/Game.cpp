@@ -9,6 +9,7 @@
 #include "core/JsMath.h"
 #include "platform/Log.h"
 #include "render/Screenshot.h"
+#include "sim/Colony.h"
 #include "sim/Data.h"
 #include "sim/Nest.h"
 #include "sim/Plants.h"
@@ -28,6 +29,7 @@ void Game::newWorld() {
     SimOptions o;
     o.seed = cl_.seed;
     o.biome = cl_.biome;
+    o.randState = cl_.randState;
     sim_ = std::make_unique<Sim>(o);
     if (cl_.tick) sim_->time.tick = *cl_.tick;
     const World& w = *sim_->world;
@@ -38,10 +40,11 @@ void Game::newWorld() {
         else log::info("unknown weather {}", *cl_.weather);
     }
     sim_->plants->render(sim_->time.season());
-    renderer_.attach(sim_->seed, w, *sim_->biome, focusX());
+    renderer_.attach(sim_->seed, w, *sim_->biome, *sim_->species, focusX());
     renderer_.view.show.plan = cl_.showPlan;
     renderer_.view.show.moisture = cl_.showMoisture;
     renderer_.view.show.pher = cl_.showTrails;
+    renderer_.roleView = RoleView(cl_.roles);
     acc_ = 0;
 }
 
@@ -57,6 +60,7 @@ FrameInputs Game::inputs(double realTime, double realDt) const {
     in.flora = &sim_->plants->flora;
     in.biome = sim_->biome;
     in.weather = sim_->weather.get();
+    in.colony = sim_->colony.get();
     in.time = sim_->time;
     in.realTime = realTime;
     in.realDt = realDt;
@@ -111,8 +115,14 @@ std::string Game::title() const {
     const Weather& w = *sim_->weather;
     static const char* SEASONS[] = {"Spring", "Summer", "Autumn", "Winter"};
     const std::string spd = speed_ == 0 ? "paused" : std::format("{}x", speed_);
-    return std::format("Ant Colony - Day {} {} - {} - {} {:.0f}C - {}", sim_->dayNumber(), sim_->time.clock(),
-                       SEASONS[sim_->time.season()], w.label(), w.temp, spd);
+    std::string colony;
+    if (const Colony* col = sim_->colony.get()) {
+        int broodN = 0;
+        for (const auto& b : col->brood) if (b->alive) broodN++;
+        colony = std::format(" - {} ants, {} brood, food {}, nest {}%", col->population(), broodN, col->foodUnits, int(js::round(sim_->nest->pct * 100)));
+    }
+    return std::format("Ant Colony - Day {} {} - {} - {} {:.0f}C - {}{} - roles: {}", sim_->dayNumber(), sim_->time.clock(),
+                       SEASONS[sim_->time.season()], w.label(), w.temp, spd, colony, roleViewLabel(renderer_.roleView));
 }
 
 void Game::setSpeed(int s) {
@@ -188,6 +198,7 @@ void Game::handleEvent(sf::RenderWindow& window, const sf::Event& ev) {
         else if (c == U'p' || c == U'P') renderer_.view.show.plan = !renderer_.view.show.plan;
         else if (c == U'm' || c == U'M') renderer_.view.show.moisture = !renderer_.view.show.moisture;
         else if (c == U't' || c == U'T') renderer_.view.show.pher = !renderer_.view.show.pher;
+        else if (c == U'r' || c == U'R') renderer_.roleView = RoleView((int(renderer_.roleView) + 1) % 3);
         else if (c == U' ') setSpeed(speed_ == 0 ? lastSpeed_ : 0);
         else if (c >= U'1' && c <= U'6') setSpeed(SPEEDS[c - U'1']);
         return;

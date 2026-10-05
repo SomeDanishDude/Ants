@@ -111,6 +111,7 @@ TEST(physics, deluge_floods_then_drains) {
         o.biome = "meadow";
         o.randState = std::array<uint32_t, 4>{1, 2, 3, 4};
         o.fastState = std::array<uint32_t, 4>{11 + run, 22, 33, 44};
+        o.colony = false;   // the web reference runs had no ants either
         Sim sim(o);
         sim.nest->excavateAll();
         const int before = waterInNest(sim);
@@ -163,7 +164,7 @@ TEST(bench, tick_rate) {
     sim->weather->force(WeatherState::Deluge, 1.0);
     for (int k = 0; k < 1500; k++) sim->tick();
     const double storm = ticksPerSecond(*sim, 3000);
-    test::note(std::format("world without colony: {:.0f} ticks/s calm, {:.0f} ticks/s in a deluge ({:.1f}x / {:.1f}x real time at 60 ticks/s)",
+    test::note(std::format("world + starting colony: {:.0f} ticks/s calm, {:.0f} ticks/s in a deluge ({:.1f}x / {:.1f}x real time at 60 ticks/s)",
                            idle, storm, idle / 60, storm / 60));
     CHECK(storm > 60);   // at least real time even in a debug build
 }

@@ -6,6 +6,7 @@
 
 #include "core/JsMath.h"
 #include "core/Rng.h"
+#include "sim/Colony.h"
 #include "sim/Data.h"
 #include "sim/Nest.h"
 #include "sim/Sim.h"
@@ -271,7 +272,8 @@ void Weather::strike(int x) {
         o.kind = StoryKind::Bad; o.icon = "lightning"; o.x = x; o.y = gy;
         storyEvent(sim, "Lightning struck near the nest!", o);
     }
-    // M3: colony.lightningAt(x, gy)   M4: creatures.lightningAt(x, gy)
+    if (sim.colony) sim.colony->lightningAt(x, gy);
+    // M4: creatures.lightningAt(x, gy)
 }
 
 double Weather::evapSoil() const {

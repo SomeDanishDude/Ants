@@ -10,7 +10,8 @@
 
 namespace ant {
 
-void Renderer::attach(const std::string& seed, const World& world, const Biome& biome, double focusX) {
+void Renderer::attach(const std::string& seed, const World& world, const Biome& biome, const Species& species, double focusX) {
+    sprites_ = buildAntSprites(species);
     RenderArt art = makeRenderArt(seed, world.W, world.surfBase, biome.backdrop.style);
     clouds_.build(art.clouds);
     backdrop_.setShapes(std::move(art.backdrop));
@@ -63,7 +64,7 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
 
     // the pixel world
     view.begin(world, *in.flora, cam, in.time.tick);
-    if (plotEntities) plotEntities(view);
+    if (in.colony) drawColony(view, *in.colony, sprites_, roleView, z, view.lut());
     view.end(world, daylight, cloud);
     view.draw(t, cam);
     weatherFx_.draw(t, cam, view, world, weather, in.realDt, light, effects);
@@ -72,7 +73,8 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
 
     sf::Sprite s(t.getTexture());
     out.draw(s);
-    if (overlays) overlays(out, cam);
+    overlays_.draw(out, cam, view, in.colony, in.realTime, 1.0);   // M5: UI scale from the monitor DPI
+    if (ui) ui(out, cam);
 }
 
 } // namespace ant

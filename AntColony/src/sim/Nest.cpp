@@ -6,11 +6,13 @@
 
 #include "core/JsMath.h"
 #include "core/Rng.h"
+#include "sim/Colony.h"
 #include "sim/Materials.h"
 #include "sim/Nav.h"
 #include "sim/Physics.h"
 #include "sim/Plants.h"
 #include "sim/Sim.h"
+#include "sim/Story.h"
 #include "sim/Time.h"
 #include "sim/World.h"
 
@@ -355,7 +357,9 @@ bool Nest::newEntrance(Rng& rng) {
         commitPath(path, 1.6, 4);
         Entrance& e = addEntrance(x);
         e.shaft = path;
-        // M4: story event "The colony is opening a new entrance." at (x, surf[x] - 1)
+        StoryOpts so;
+        so.icon = "door"; so.x = x; so.y = world.surf[size_t(x)] - 1;
+        storyEvent(sim, "The colony is opening a new entrance.", so);
         return true;
     }
     return false;
@@ -365,7 +369,47 @@ bool Nest::newEntrance(Rng& rng) {
 
 void Nest::update() {
     refresh();
-    // M3: every second in-game hour (hour = floor(tick / HOUR_TICKS)), autoExpand() when a colony exists
+    const int64_t hour = int64_t(std::floor(sim.time.tick / HOUR_TICKS));
+    if (autoPlan && sim.colony && hour != lastExpand && hour % 2 == 0) {
+        lastExpand = hour;
+        autoExpand();
+    }
+}
+
+void Nest::autoExpand() {
+    Colony* col = sim.colony.get();
+    Rng& rng = sim.rand;
+    if (!col || col->dead) return;
+    if (pct < 0.82 && frontier.size() > 12) return;
+    const int pop = col->population();
+    auto nType = [&](ChamberType t) { return int(ofType(t).size()); };
+    using CT = ChamberType;
+    std::vector<std::pair<CT, int>> needs;
+    const size_t broodN = col->brood.size();
+    if (ofType(CT::Queen).empty()) needs.push_back({CT::Queen, 10});
+    if (nType(CT::Brood) < std::max(1.0, std::ceil((broodN + 12) / 45.0))) needs.push_back({CT::Brood, 5});
+    const auto foods = ofType(CT::Food);
+    const bool foodFull = foods.empty() || std::all_of(foods.begin(), foods.end(), [](const Chamber* c) { return c->food > c->cap * 0.6; });
+    if (foodFull) needs.push_back({CT::Food, 4});
+    if (pop > 25 && nType(CT::Midden) < 1 + pop / 500) needs.push_back({CT::Midden, 3});
+    if (nType(CT::Rest) < pop / 90) needs.push_back({CT::Rest, 2});
+    std::stable_sort(needs.begin(), needs.end(), [](const auto& a, const auto& b) { return b.second < a.second; });
+    bool did = false;
+    static const int DEPTH[][2] = {{30, 160}, {20, 170}, {10, 110}, {15, 200}, {15, 260}};   // queen brood food midden rest
+    for (const auto& [t, prio] : needs) {
+        const int* depthR = DEPTH[size_t(t)];
+        const double deep = col->has(Up::Deep) ? 1.6 : 1;
+        BranchOpt o;
+        o.minDepth = depthR[0];
+        o.maxDepth = depthR[1] * deep;
+        if (autoBranch(t, rng, o)) { did = true; break; }
+    }
+    if (!did && (!needs.empty() || pct > 0.95)) {
+        const double maxDepthAllowed = 140 + pop * 0.25 * (col->has(Up::Deep) ? 1.8 : 1);
+        if (maxDepth < maxDepthAllowed && rng.chance(0.6)) did = deepen(rng);
+    }
+    const size_t entrCap = col->has(Up::Deep) ? 6 : 4;
+    if (pop > 130.0 * entrances.size() && entrances.size() < entrCap && rng.chance(0.5)) newEntrance(rng);
 }
 
 void Nest::refresh() {

@@ -9,6 +9,8 @@
 //   --show plan,moisture,trails     start with these overlays on (same as the P / M / T keys)
 //   --weather KEY                   force a weather state for the first day (clear, rain, storm, deluge, ...)
 //   --run N                         with --shot: simulate N ticks before taking the picture
+//   --rand a,b,c,d                  fixed runtime randomness (tests / comparing with the web version)
+//   --roles pips|tint|off            how ant roles are shown (same as the R key)
 //   --dev                           dev keys in Release builds (always on in Debug builds)
 #include <array>
 #include <cstdint>
@@ -28,6 +30,8 @@ struct CommandLine {
     bool showPlan = false, showMoisture = false, showTrails = false;
     std::optional<std::string> weather;
     int runTicks = 0;
+    std::optional<std::array<uint32_t, 4>> randState;
+    int roles = 0;   // 0 pips, 1 tint, 2 off
     std::vector<std::string> errors;
 
     static CommandLine parse(const std::vector<std::string>& args);

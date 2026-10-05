@@ -5,7 +5,9 @@
 #include <vector>
 
 #include "core/JsMath.h"
+#include "sim/Colony.h"
 #include "sim/Data.h"
+#include "sim/Nav.h"
 #include "sim/Nest.h"
 #include "sim/Physics.h"
 #include "sim/Plants.h"
@@ -58,7 +60,13 @@ Sim::Sim(const SimOptions& opts) {
     nest = std::make_unique<Nest>(*this);
     Rng nestRng = rng.fork("nest");
     nest->foundColony(nestRng);
-    // M3: nav, colony, nav.computeAll()    M4: creatures, story keeper
+    if (opts.colony) {
+        nav = std::make_unique<Nav>(*this);
+        colony = std::make_unique<Colony>(*this, opts.start);
+        // M4: creatures
+        nav->computeAll();   // (the web version also computes once before the colony exists; no side effects)
+    }
+    // M4: story keeper
     chronicleReady = true;
     speedCap = 64;
     plants->update(rand, time.season(), weather->droughtDays, events->mastDays, 0);
@@ -66,7 +74,7 @@ Sim::Sim(const SimOptions& opts) {
 
 Sim::~Sim() = default;
 
-bool Sim::colonyHas(std::string_view) const { return false; }   // M3: colony upgrades
+bool Sim::colonyHas(std::string_view upgrade) const { return colony && colony->has(upgrade); }
 
 void Sim::tick() {
     const int64_t t = time.tick;
@@ -74,7 +82,9 @@ void Sim::tick() {
     weather->update();
     physics->step();
     if (t % 30 == 0) nest->update();
-    // M3: nav.tick(), colony.update()    M4: creatures.update(), storyKeeper.update() at t % 30 == 15
+    if (nav) nav->tick();
+    if (colony) colony->update();
+    // M4: creatures.update(), storyKeeper.update() at t % 30 == 15
     if (t % 30 == 0) plants->update(rand, time.season(), weather->droughtDays, events->mastDays, 30.0 / DAY_TICKS);
     if (plants->drawnSeason != time.season() || (plants->dirty && t % 120 == 0)) plants->render(time.season());
     // M4: events.update()

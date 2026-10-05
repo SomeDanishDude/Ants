@@ -1,6 +1,7 @@
 // Nest founding vs the web prototype (tests/golden/nest.json from antGoldenNest in tests/js/golden.js):
 // the Sim built up to the nest plan, before any colony exists.
 #include "Test.h"
+#include "GoldenHash.h"
 
 #include <algorithm>
 
@@ -10,21 +11,9 @@
 #include "sim/World.h"
 
 using namespace ant;
+using namespace golden;
 
 namespace {
-
-template <class F> std::string one(F&& fn) { Fnv1a h; fn(h); return test::hex8(h.value()); }
-
-void hashNest(Fnv1a& h, const Nest& nest) {
-    for (const auto& c : nest.chambers) {
-        h.f64(c->id); h.str(chamberInfo(c->type).key); h.f64(c->cx); h.f64(c->cy); h.f64(c->rx); h.f64(c->ry);
-        for (int i : c->cells) h.f64(i);
-    }
-    for (const auto& e : nest.entrances) { h.f64(e.x); h.f64(e.y); }
-    for (int i : nest.planned) h.f64(i);
-    for (const auto& p : nest.tunnelPts) { h.f64(p[0]); h.f64(p[1]); }
-    h.f64(nest.pct); h.f64(double(nest.frontier.size()));
-}
 
 const nlohmann::json& cases() {
     static nlohmann::json j = test::loadJson(test::testsDir() / "golden" / "nest.json");
@@ -40,6 +29,7 @@ TEST(golden, nest_founding) {
         o.seed = c["seed"].get<std::string>();
         if (!c["biome"].is_null()) o.biome = c["biome"].get<std::string>();
         o.randState = std::array<uint32_t, 4>{1, 2, 3, 4};
+        o.colony = false;   // the reference was captured right after founding, before any colony
         const Sim sim(o);
         const Nest& nest = *sim.nest;
         const std::string name = o.seed + "/" + (o.biome.empty() ? "(random)" : o.biome);

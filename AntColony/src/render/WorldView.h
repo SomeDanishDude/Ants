@@ -35,6 +35,8 @@ public:
     // Draws the uploaded buffer scaled by the camera zoom (nearest filtering).
     void draw(sf::RenderTarget& t, const Camera& cam) const;
 
+    const std::vector<uint32_t>& lut() const { return lut_; }
+
     int x0 = 0, y0 = 0, vw = 0, vh = 0;
     std::vector<uint32_t> buf;   // packed 0xAABBGGRR, 0 = transparent (sky shows through)
 

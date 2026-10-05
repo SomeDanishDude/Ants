@@ -11,6 +11,8 @@
 #include "render/Camera.h"
 #include "render/Clouds.h"
 #include "render/Effects.h"
+#include "render/EntityDraw.h"
+#include "render/Overlays.h"
 #include "render/Sky.h"
 #include "render/WeatherFx.h"
 #include "render/WorldView.h"
@@ -20,6 +22,8 @@ namespace ant {
 
 class World;
 class Weather;
+class Colony;
+struct Species;
 struct Biome;
 
 // What the renderer needs from the simulation for one frame.
@@ -28,6 +32,7 @@ struct FrameInputs {
     const std::vector<uint32_t>* flora = nullptr;
     const Biome* biome = nullptr;
     const Weather* weather = nullptr;
+    const Colony* colony = nullptr;
     Time time;
     double realTime = 0;                             // seconds since start (star twinkle)
     double realDt = 0;                               // seconds since the previous frame
@@ -36,21 +41,23 @@ struct FrameInputs {
 class Renderer {
 public:
     // New world: builds the seeded art (clouds, backdrop shapes, stars) and frames the camera.
-    void attach(const std::string& seed, const World& world, const Biome& biome, double focusX);
+    void attach(const std::string& seed, const World& world, const Biome& biome, const Species& species, double focusX);
     void resize(unsigned w, unsigned h);
     void frame(sf::RenderTarget& out, const FrameInputs& in);
 
     Camera cam;
     WorldView view;
     Effects effects;
-    std::function<void(WorldView&)> plotEntities;              // M3: ants, brood, creatures
-    std::function<void(sf::RenderTarget&, const Camera&)> overlays;   // crown, tags, markers, UI
+    RoleView roleView = RoleView::Pips;
+    std::function<void(sf::RenderTarget&, const Camera&)> ui;   // M5: markers, HUD, panel
 
 private:
     Sky sky_;
     Clouds clouds_;
     Backdrop backdrop_;
     WeatherFx weatherFx_;
+    Overlays overlays_;
+    AntSprites sprites_;
     sf::RenderTexture scene_;
     bool sceneOk_ = false;
 };

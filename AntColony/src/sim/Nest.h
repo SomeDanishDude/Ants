@@ -71,6 +71,7 @@ public:
     Chamber* autoBranch(ChamberType type, Rng& rng, const BranchOpt& opt = {});
     bool deepen(Rng& rng);
     bool newEntrance(Rng& rng);
+    void autoExpand();
 
     // upkeep
     void update();

@@ -21,6 +21,8 @@ class Plants;
 class Nest;
 class Weather;
 class Physics;
+class Nav;
+class Colony;
 struct Biome;
 struct Species;
 
@@ -31,6 +33,8 @@ struct SimOptions {
     std::optional<std::array<uint32_t, 4>> randState;   // runtime randomness; default = OS entropy
     std::optional<std::array<uint32_t, 4>> fastState;   // physics randomness; default = OS entropy
     std::optional<int> startSeason;
+    std::string start = "young";             // colony start: "young" (queen + workers + brood) or "founding"
+    bool colony = true;                      // false: world + nest plan only (how the web golden harness ran some stages)
 };
 
 // M4: replaced by the Events subsystem (random events); these are the fields others read.
@@ -43,7 +47,7 @@ public:
 
     void tick();
     int dayNumber() const { return time.day() - startDay + 1; }
-    bool colonyHas(std::string_view upgrade) const;   // colony.has(id); M3
+    bool colonyHas(std::string_view upgrade) const;   // colony.has(id); false before the colony exists
 
     std::string seed, biomeKey, speciesKey;
     const Biome* biome = nullptr;
@@ -58,6 +62,8 @@ public:
     std::unique_ptr<Physics> physics;
     std::optional<EventsState> events;
     std::unique_ptr<Nest> nest;
+    std::unique_ptr<Nav> nav;
+    std::unique_ptr<Colony> colony;
     std::vector<ChronicleEntry> chronicle;
     bool chronicleReady = false;            // story events are dropped while constructing (like the JS)
     int speedCap = 64;

@@ -26,6 +26,21 @@ CommandLine CommandLine::parse(const std::vector<std::string>& args) {
         else if (a == "--tick") { if (auto v = value(i)) cl.tick = std::stoll(*v); }
         else if (a == "--weather") { if (auto v = value(i)) cl.weather = *v; }
         else if (a == "--run") { if (auto v = value(i)) cl.runTicks = std::max(0, std::stoi(*v)); }
+        else if (a == "--roles") {
+            if (auto v = value(i)) {
+                if (*v == "pips") cl.roles = 0;
+                else if (*v == "tint") cl.roles = 1;
+                else if (*v == "off") cl.roles = 2;
+                else cl.errors.push_back("bad --roles " + *v);
+            }
+        }
+        else if (a == "--rand") {
+            if (auto v = value(i)) {
+                unsigned r[4] = {};
+                if (std::sscanf(v->c_str(), "%u,%u,%u,%u", &r[0], &r[1], &r[2], &r[3]) == 4) cl.randState = std::array<uint32_t, 4>{r[0], r[1], r[2], r[3]};
+                else cl.errors.push_back("bad --rand " + *v);
+            }
+        }
         else if (a == "--show") {
             if (auto v = value(i)) {
                 std::stringstream ss(*v);

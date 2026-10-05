@@ -1,15 +1,18 @@
 // World generation vs the web prototype: terrain, plants, flora raster (4 seasons), clouds,
-// backdrop and stars must hash exactly like tests/golden/worldgen.json (see tests/js/golden.js).
-// The "sim" block of each case (nest + colony) is checked from M3 on.
+// backdrop and stars, and the fully constructed Sim (world, nest, colony, runtime RNG state) must
+// hash exactly like tests/golden/worldgen.json (see tests/js/golden.js).
 #include "Test.h"
+#include "GoldenHash.h"
 
 #include <algorithm>
 #include <cctype>
+#include <format>
 #include <memory>
 
 #include "core/Hash.h"
 #include "core/Rng.h"
 #include "gfx/ProcArt.h"
+#include "sim/Colony.h"
 #include "sim/Data.h"
 #include "sim/Plants.h"
 #include "sim/Sim.h"
@@ -17,27 +20,9 @@
 #include "sim/World.h"
 
 using namespace ant;
+using namespace golden;
 
 namespace {
-
-template <class T> void hashGrid(Fnv1a& h, const Grid<T>& g) { h.bytes(g.data(), g.bytes()); }
-
-void hashWorldArrays(Fnv1a& h, const World& w) {
-    hashGrid(h, w.mat); hashGrid(h, w.sub); hashGrid(h, w.moist); hashGrid(h, w.shade);
-    hashGrid(h, w.bg); hashGrid(h, w.flags);
-    h.bytes(w.surf.data(), w.surf.size() * sizeof(int16_t));
-    h.f64(w.waterTable); h.f64(w.surfBase); h.f64(w.minSurf);
-    for (double x : w.surfaceRocks) h.f64(x);
-}
-
-void hashPlants(Fnv1a& h, const std::vector<Plant>& list) {
-    for (const auto& p : list) {
-        h.f64(p.id); h.str(plantKindName(p.kind)); h.f64(p.x); h.f64(p.y); h.f64(p.seed); h.f64(p.size); h.f64(p.age);
-        h.u8(p.alive ? 1 : 0); h.f64(p.foodAcc); h.str(p.tree); h.str(p.flower);
-    }
-}
-
-template <class F> std::string one(F&& fn) { Fnv1a h; fn(h); return test::hex8(h.value()); }
 
 std::string upper(std::string s) {
     for (auto& c : s) c = char(std::toupper(static_cast<unsigned char>(c)));
@@ -190,5 +175,38 @@ TEST(golden, sim_start) {
         CHECK_EQ(std::string(sim.weather->def().key), s["weather"][0].get<std::string>());
         CHECK_EQ(std::string(weatherDef(sim.weather->next).key), s["weather"][1].get<std::string>());
         CHECK_EQ(sim.weather->timeLeft, s["weather"][2].get<double>());
+    }
+}
+
+// Full Sim construction (world, nest, nav, colony with queen/workers/brood/seed store, plants) with
+// fixed runtime randomness must equal the web version's `new AS.Sim({seed, biome, randState: [1,2,3,4]})`.
+TEST(golden, sim_full_construction) {
+    for (const auto& c : cases()) {
+        SimOptions o;
+        o.seed = c["seed"].get<std::string>();
+        if (!c["biome"].is_null()) o.biome = c["biome"].get<std::string>();
+        o.randState = std::array<uint32_t, 4>{1, 2, 3, 4};
+        const Sim sim(o);
+        const auto& s = c["sim"];
+        const std::string name = label(c);
+        const Colony& col = *sim.colony;
+        const std::string world = one([&](Fnv1a& h) { hashWorldArrays(h, *sim.world); });
+        const std::string nest = one([&](Fnv1a& h) { hashNest(h, *sim.nest); });
+        const std::string colony = one([&](Fnv1a& h) { hashColony(h, col); });
+        const std::string plants = one([&](Fnv1a& h) { hashPlants(h, sim.plants->list); });
+        CHECK_EQ(world, s["world"].get<std::string>());
+        CHECK_EQ(nest, s["nest"].get<std::string>());
+        CHECK_EQ(colony, s["colony"].get<std::string>());
+        CHECK_EQ(plants, s["plants"].get<std::string>());
+        CHECK_EQ(int(col.ants.size()), s["ants"].get<int>());
+        CHECK_EQ(int(col.brood.size()), s["brood"].get<int>());
+        CHECK_EQ(col.foodUnits, s["food"].get<int>());
+        const auto rs = sim.rand.state();
+        for (size_t i = 0; i < 4; i++) CHECK_EQ(rs[i], s["rand"][i].get<uint32_t>());
+        const auto& wantCh = s["chambers"];
+        CHECK_EQ(sim.nest->chambers.size(), wantCh.size());
+        test::note(std::format("{}: {} ants, {} brood, {} food; world {} nest {} colony {} plants {}", name, col.ants.size(), col.brood.size(),
+                               col.foodUnits, world == s["world"].get<std::string>() ? "ok" : "DIFF", nest == s["nest"].get<std::string>() ? "ok" : "DIFF",
+                               colony == s["colony"].get<std::string>() ? "ok" : "DIFF", plants == s["plants"].get<std::string>() ? "ok" : "DIFF"));
     }
 }
