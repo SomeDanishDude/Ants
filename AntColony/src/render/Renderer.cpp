@@ -29,6 +29,7 @@ void Renderer::attach(const Sim& sim, double focusX) {
     effects.clear();
     markers.clear();
     cam.setWorld(world.W, world.H);
+    lightMap_.reset();
     cam.frameStart(focusX, world.surfBase);
 }
 
@@ -39,7 +40,7 @@ void Renderer::resize(unsigned w, unsigned h) {
 }
 
 const char* RenderProfile::name(int k) {
-    static const char* NAMES[] = {"sky", "clouds", "backdrop", "build", "entities", "tint+upload", "draw", "weather+fx", "overlays", "markers", "ui"};
+    static const char* NAMES[] = {"sky", "clouds", "backdrop", "build", "entities", "tint+upload", "draw", "weather+fx", "overlays", "markers", "ui", "lightmap"};
     return NAMES[k];
 }
 
@@ -70,7 +71,12 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
         lightingTried_ = true;
         lighting_.init();
     }
-    const bool lit = shaders && lighting_.ok();
+    bool lit = shaders && lighting_.ok();
+    if (lit) {
+        lightMap_.update(world, sim.nest.get());   // G2: only rebuilt when the world changed
+        lit = lightMap_.ok();
+    }
+    lap(11);
     weatherFx_.preFrame(weather);
     const LightParams lp = lit ? Lighting::compute(hour, daylight, weather, weatherFx_.flash(), weatherFx_.flashX()) : LightParams{};
 
@@ -103,13 +109,14 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     // the pixel world (tinted on the CPU without shaders)
     view.begin(world, sim.plants->flora, cam, sim.time.tick);
     lap(3);
+    view.entityMask = lit ? 0xfeffffffu : 0xffffffffu;
     if (sim.colony) drawColony(view, *sim.colony, sprites_, roleView, z, view.lut());
     if (sim.creatures) drawCreatures(view, *sim.creatures, raiderSprites_, z, view.lut());
     lap(4);
     view.end(world, daylight, cloud, !lit);
     lap(5);
     const sf::Shader* shader = nullptr;
-    if (lit) shader = lighting_.prepare(view, lp);
+    if (lit) shader = lighting_.prepare(view, lightMap_, world, lp);
     view.draw(t, cam, shader);
     lap(6);
     weatherFx_.draw(t, cam, view, world, weather, in.realDt, light, effects, lit ? 0.5 : 1);

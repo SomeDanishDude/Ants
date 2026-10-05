@@ -2,7 +2,7 @@
 // Frame composition (port of render.js frame()). Pass structure:
 //   1. scene RenderTexture: sky gradient, stars, sun/moon, clouds, parallax backdrop, pixel world
 //      (terrain, flora, brood, ants, creatures), weather and effects
-//      (the world image is lit by the G1 lighting shader, render/Lighting; G2-G4 hook in here)
+//      (the world image is lit by the lighting shader, render/Lighting + LightMap; G3-G4 hook in here)
 //   2. the scene is drawn to the output target, then overlays (crown, creature tags), event
 //      markers and the UI on top.
 #include <array>
@@ -17,6 +17,7 @@
 #include "render/Effects.h"
 #include "render/EntityDraw.h"
 #include "render/IconAtlas.h"
+#include "render/LightMap.h"
 #include "render/Lighting.h"
 #include "render/Markers.h"
 #include "render/Overlays.h"
@@ -31,7 +32,7 @@ namespace ui { class Fonts; }
 
 // Time per stage of Renderer::frame (CPU side; attach to Renderer::profile in benchmarks).
 struct RenderProfile {
-    static constexpr int N = 11;
+    static constexpr int N = 12;
     std::array<double, N> ms{};
     int frames = 0;
     static const char* name(int k);
@@ -76,6 +77,7 @@ private:
     sf::RenderTexture scene_;
     bool sceneOk_ = false;
     Lighting lighting_;
+    LightMap lightMap_;
     bool lightingTried_ = false;
 };
 

@@ -28,8 +28,11 @@ public:
     // 2) entities: plot()/inView() in world cells
     void plot(int x, int y, uint32_t c) {
         x -= x0; y -= y0;
-        if (x >= 0 && y >= 0 && x < vw && y < vh) buf[size_t(y) * vw + x] = c;
+        if (x >= 0 && y >= 0 && x < vw && y < vh) buf[size_t(y) * vw + x] = c & entityMask;
     }
+    // With the lighting shader, entity pixels are tagged with alpha 254 (it draws them opaque and
+    // keeps them readable underground); all ones without it.
+    uint32_t entityMask = 0xffffffffu;
     // like the web version's plot(): fractional coordinates are truncated toward zero (x | 0)
     void plotf(double x, double y, uint32_t c) { plot(js::toInt32(x), js::toInt32(y), c); }
     bool inView(double x, double y, double pad = 4) const {

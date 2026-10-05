@@ -8,8 +8,10 @@
 
 #include "core/JsMath.h"
 #include "platform/Log.h"
+#include "render/LightMap.h"
 #include "render/WorldView.h"
 #include "sim/Weather.h"
+#include "sim/World.h"
 
 namespace ant {
 
@@ -17,18 +19,33 @@ namespace {
 
 // GLSL 1.20 (SFML uses a compatibility context; the fixed-function vertex stage supplies
 // gl_TexCoord[0] and gl_Color). `ground` holds, per view column, the ground line in view rows:
-// 16 bits in R + G·256, in half rows, offset by 4096 rows. The exposure reproduces the CPU tint's
-// coverage: full above ground line + 2, a 0.35 band down to + 7, nothing below.
+// 16 bits in R + G·256, in half rows, offset by 4096 rows. The exposure `e` reproduces the CPU
+// tint's coverage: full above ground line + 2, a 0.35 band down to + 7, nothing below. Outdoors
+// (G1) the light of the hour applies; underground (G2) the ambient light falls with depth and
+// in enclosed tunnels, and the LightMap adds daylight from the openings and the chambers' glow.
+// Entity pixels come with alpha 254: they are drawn opaque and never darker than `entityMin`.
 const char* kShader = R"(#version 120
 uniform sampler2D tex;
 uniform sampler2D ground;
+uniform sampler2D meta;
 uniform vec2 size;
+uniform vec2 origin;
+uniform vec2 worldSize;
 uniform vec3 mult;
 uniform vec3 lift;
 uniform float sat;
 uniform vec3 flash;
 uniform float flashX;
 uniform float flashInvR;
+uniform vec3 sky;
+uniform float depthScale;
+uniform float deep;
+uniform float occlusion;
+uniform float leak;
+uniform vec3 glow;
+uniform float glowEmit;
+uniform float leakEmit;
+uniform float entityMin;
 
 void main() {
     vec2 uv = gl_TexCoord[0].xy;
@@ -40,14 +57,33 @@ void main() {
     float covTop = clamp(b1 - p.y, 0.0, 1.0);
     float covBand = clamp(min(p.y + 1.0, b2) - max(p.y, b1), 0.0, 1.0);
     float e = covTop + 0.35 * covBand;
+    bool entity = c.a > 0.99 && c.a < 0.999;
     vec3 rgb = c.rgb;
+
     float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
     vec3 lit = mix(vec3(luma), rgb, sat) * mult + lift;
     float dx = (p.x + 0.5 - flashX) * flashInvR;
     lit += flash * (0.25 + 0.75 * exp(-dx * dx)) * (0.35 + 0.65 * luma);
-    gl_FragColor = vec4(mix(rgb, lit, e), c.a) * gl_Color;
+
+    vec4 m = texture2D(meta, (origin + p + 0.5) / worldSize);
+    float depth = 1.0 - exp(-max(p.y - b1, 0.0) / depthScale);
+    vec3 L = vec3(mix(1.0, deep, depth) * (1.0 - occlusion * m.b)) + m.r * leak * sky + m.g * glow;
+    if (entity) L = max(L, vec3(entityMin));
+    vec3 under = rgb * min(L, vec3(1.3)) + m.g * glow * glowEmit + m.r * leak * sky * leakEmit;
+
+    gl_FragColor = vec4(mix(under, lit, e), entity ? 1.0 : c.a) * gl_Color;
 }
 )";
+
+// G2: underground light
+constexpr double DEEP = 0.50;          // ambient light deep down
+constexpr double DEPTH_SCALE = 110;    // cells below the ground line for the light to fall 63% of the way
+constexpr double OCCLUSION = 0.45;     // darkening of fully enclosed dug cells
+constexpr double LEAK = 0.55;          // daylight through the openings
+constexpr double GLOW[3] = {0.45, 0.31, 0.14};   // warm amber chamber glow
+constexpr double GLOW_EMIT = 0.22;     // ... which also lights the air in the chamber
+constexpr double LEAK_EMIT = 0.10;     // daylight in the air of the tunnels
+constexpr double ENTITY_MIN = 0.85;    // ants, brood and creatures stay readable
 
 // The light of the hour (keys at the sky's hours): a multiplier and an added glow (0..255).
 // Daytime is exactly 1 / 0, so noon looks as it always did.
@@ -134,20 +170,33 @@ LightParams Lighting::compute(double hour, double daylight, const Weather& w, do
     p.clouds = sf::Color(byte(0.35 + 0.65 * (m[0] + l[0] / 255)), byte(0.35 + 0.65 * (m[1] + l[1] / 255)),
                          byte(0.35 + 0.65 * (m[2] + l[2] / 255)));
     p.skyDim = 1 - 0.3 * storm;
+    p.sky = {float(js::clamp(m[0] + l[0] / 255, 0, 1)), float(js::clamp(m[1] + l[1] / 255, 0, 1)), float(js::clamp(m[2] + l[2] / 255, 0, 1))};
     return p;
 }
 
-const sf::Shader* Lighting::prepare(const WorldView& view, const LightParams& p) {
-    if (!ok_ || view.vw <= 0) return nullptr;
+const sf::Shader* Lighting::prepare(const WorldView& view, const LightMap& map, const World& world, const LightParams& p) {
+    if (!ok_ || view.vw <= 0 || !map.ok()) return nullptr;
     shader_.setUniform("tex", sf::Shader::CurrentTexture);
     shader_.setUniform("ground", view.groundTexture());
+    shader_.setUniform("meta", map.texture());
     shader_.setUniform("size", sf::Glsl::Vec2(float(view.vw), float(view.vh)));
+    shader_.setUniform("origin", sf::Glsl::Vec2(float(view.x0), float(view.y0)));
+    shader_.setUniform("worldSize", sf::Glsl::Vec2(float(world.W), float(world.H)));
     shader_.setUniform("mult", p.mult);
     shader_.setUniform("lift", p.lift);
     shader_.setUniform("sat", p.sat);
     shader_.setUniform("flash", p.flash);
     shader_.setUniform("flashX", float(p.flashX - view.x0));
     shader_.setUniform("flashInvR", 1.f / p.flashRadius);
+    shader_.setUniform("sky", p.sky);
+    shader_.setUniform("depthScale", float(DEPTH_SCALE));
+    shader_.setUniform("deep", float(DEEP));
+    shader_.setUniform("occlusion", float(OCCLUSION));
+    shader_.setUniform("leak", float(LEAK));
+    shader_.setUniform("glow", sf::Glsl::Vec3(float(GLOW[0]), float(GLOW[1]), float(GLOW[2])));
+    shader_.setUniform("glowEmit", float(GLOW_EMIT));
+    shader_.setUniform("leakEmit", float(LEAK_EMIT));
+    shader_.setUniform("entityMin", float(ENTITY_MIN));
     return &shader_;
 }
 

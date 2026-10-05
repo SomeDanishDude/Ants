@@ -1,14 +1,19 @@
 #pragma once
-// G1: outdoor lighting by time of day, weather and lightning. A GLSL 1.20 fragment shader is applied
-// while the world image is drawn: cells above the ground line are lit by the light of the hour (warm
-// at sunrise and sunset, cool moonlight at night, grey and dim under rain clouds) and by lightning
-// near the bolt; the soil below is left to G2. Where shaders are unavailable (or --no-shaders) the
-// web version's CPU night tint is used instead (WorldView), so the game still looks as before.
+// The world's lighting: a GLSL 1.20 fragment shader applied while the world image is drawn.
+//  G1 outdoors: cells above the ground line are lit by the light of the hour (warm at sunrise and
+//     sunset, cool moonlight at night, grey and dim under rain clouds) and by lightning near the bolt.
+//  G2 underground: the light falls with depth and in enclosed tunnels; daylight leaks in through
+//     the openings and the queen's chamber and nurseries glow warm (render/LightMap); ants, brood
+//     and creatures keep a minimum brightness.
+// Where shaders are unavailable (or --no-shaders) the web version's CPU night tint is used instead
+// (WorldView), so the game still looks as before.
 #include "render/Sfml.h"
 
 namespace ant {
 
+class LightMap;
 class Weather;
+class World;
 class WorldView;
 
 struct LightParams {
@@ -23,6 +28,7 @@ struct LightParams {
     sf::Color backdrop = sf::Color::White;
     sf::Color clouds = sf::Color::White;
     double skyDim = 1;              // storms darken the sky gradient and the backdrop's light too
+    sf::Glsl::Vec3 sky{1, 1, 1};    // G2: the outdoor light, as it leaks in through the openings
 };
 
 class Lighting {
@@ -32,8 +38,9 @@ public:
 
     // flash: the lightning flash level (0..1, WeatherFx), flashX its bolt in world cells
     static LightParams compute(double hour, double daylight, const Weather& weather, double flash, double flashX);
-    // The shader with its uniforms set for drawing `view` (the sprite binds the world texture).
-    const sf::Shader* prepare(const WorldView& view, const LightParams& p);
+    // The shader with its uniforms set for drawing `view` (the sprite binds the world texture);
+    // null if it can't be used (then draw without it).
+    const sf::Shader* prepare(const WorldView& view, const LightMap& map, const World& world, const LightParams& p);
 
 private:
     sf::Shader shader_;
