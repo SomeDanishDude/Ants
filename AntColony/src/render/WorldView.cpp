@@ -130,20 +130,44 @@ void WorldView::nightTint(const World& world, double dark) {
     }
 }
 
-void WorldView::end(const World& world, double daylight, double cloud) {
-    const double dark = (1 - daylight) * 0.62 + cloud * 0.12;
-    if (dark > 0.02) nightTint(world, dark);
+// The ground line under each view column's centre, as the night tint's polygon has it (mean of the
+// vertices on the column's edges), in half rows offset by 4096 rows: R + G·256.
+void WorldView::buildGround(const World& world) {
+    const int W = world.W;
+    if (ground_.getSize().x != unsigned(vw)) {
+        if (!ground_.resize({unsigned(vw), 1u})) return;
+        ground_.setSmooth(false);
+    }
+    groundBuf_.resize(size_t(vw));
+    const int16_t* const surf = world.surf.data();
+    for (int xx = 0; xx < vw; xx++) {
+        const int a = surf[std::clamp(x0 + xx, 0, W - 1)], b = surf[std::clamp(x0 + xx + 1, 0, W - 1)];
+        const int e = std::clamp(a + b - 2 * y0 + 8192, 0, 65535);
+        groundBuf_[size_t(xx)] = 0xff000000u | uint32_t(e);
+    }
+    ground_.update(reinterpret_cast<const std::uint8_t*>(groundBuf_.data()));
+}
+
+void WorldView::end(const World& world, double daylight, double cloud, bool cpuTint) {
+    if (cpuTint) {
+        const double dark = (1 - daylight) * 0.62 + cloud * 0.12;
+        if (dark > 0.02) nightTint(world, dark);
+    } else {
+        buildGround(world);
+    }
     if (texOk_) tex_.update(reinterpret_cast<const std::uint8_t*>(buf.data()));
 }
 
-void WorldView::draw(sf::RenderTarget& t, const Camera& cam) const {
+void WorldView::draw(sf::RenderTarget& t, const Camera& cam, const sf::Shader* shader) const {
     if (!texOk_ || vw <= 0) return;
     const double z = cam.zoom;
     const double ox = (x0 - cam.left()) * z, oy = (y0 - cam.top()) * z;
     sf::Sprite s(tex_);
     s.setPosition({float(js::round(ox)), float(js::round(oy))});
     s.setScale({float(js::round(vw * z) / vw), float(js::round(vh * z) / vh)});
-    t.draw(s);
+    sf::RenderStates st;
+    st.shader = shader;
+    t.draw(s, st);
 }
 
 } // namespace ant

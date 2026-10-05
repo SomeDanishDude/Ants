@@ -48,6 +48,7 @@ Game::Game(const CommandLine& cl) : cl_(cl) {
     if (!fonts_.load()) log::info("no usable system font");
     log::info("fonts: {}", fonts_.describe());
     renderer_.setFonts(&fonts_);
+    renderer_.shaders = !cl_.noShaders;
     painter_ = std::make_unique<ui::Painter>(fonts_, renderer_.icons());
     ctx_ = std::make_unique<ui::Context>(*painter_);
     screens_ = std::make_unique<ui::GameUi>(*this, *ctx_);
@@ -402,11 +403,12 @@ void Game::worldKeyCode(const sf::Event::KeyPressed& k) {
         return;
     }
     if (!cl_.dev) return;
-    // dev: scrub the clock by an hour, force the next weather state, new random world
+    // dev: scrub the clock by an hour, force the next weather state, lightning at the camera, new random world
     if (k.code == K::PageUp) sim_->time.tick += int64_t(HOUR_TICKS);
     if (k.code == K::PageDown) sim_->time.tick = std::max<int64_t>(0, sim_->time.tick - int64_t(HOUR_TICKS));
     if (k.code == K::PageUp || k.code == K::PageDown) log::info("dev: day {} {}", sim_->time.day(), sim_->time.clock());
     if (k.code == K::F6) sim_->weather->force(WeatherState((int(sim_->weather->state) + 1) % int(WeatherState::Count)));
+    if (k.code == K::F7) sim_->weather->strike(std::clamp(int(renderer_.cam.x), 0, sim_->world->W - 1));
     if (k.code == K::F5) generateWorld(SimOptions{});
 }
 
@@ -739,6 +741,10 @@ int Game::shot() {
         for (const auto& a : sim_->colony->ants)
             if (a->alive && a->caste == Caste::Worker) { selection_ = {Selection::Kind::Ant, a->id}; break; }
     renderer_.view.show.plan = screens_->planView() || cl_.showPlan;
+    if (cl_.lightning) {
+        sim_->weather->strike(std::clamp(int(renderer_.cam.x), 0, sim_->world->W - 1));
+        drainOutbox();
+    }
     if (cl_.benchRender > 0) {
         // frame times: one sim tick per frame (1x), UI built and drawn, GPU finished each frame
         std::vector<double> ms;

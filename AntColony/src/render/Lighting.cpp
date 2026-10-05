@@ -1,0 +1,154 @@
+#include "render/Lighting.h"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <iterator>
+#include <sstream>
+
+#include "core/JsMath.h"
+#include "platform/Log.h"
+#include "render/WorldView.h"
+#include "sim/Weather.h"
+
+namespace ant {
+
+namespace {
+
+// GLSL 1.20 (SFML uses a compatibility context; the fixed-function vertex stage supplies
+// gl_TexCoord[0] and gl_Color). `ground` holds, per view column, the ground line in view rows:
+// 16 bits in R + G·256, in half rows, offset by 4096 rows. The exposure reproduces the CPU tint's
+// coverage: full above ground line + 2, a 0.35 band down to + 7, nothing below.
+const char* kShader = R"(#version 120
+uniform sampler2D tex;
+uniform sampler2D ground;
+uniform vec2 size;
+uniform vec3 mult;
+uniform vec3 lift;
+uniform float sat;
+uniform vec3 flash;
+uniform float flashX;
+uniform float flashInvR;
+
+void main() {
+    vec2 uv = gl_TexCoord[0].xy;
+    vec4 c = texture2D(tex, uv);
+    vec2 p = floor(uv * size);
+    vec4 g = texture2D(ground, vec2((p.x + 0.5) / size.x, 0.5));
+    float gy = (floor(g.r * 255.0 + 0.5) + floor(g.g * 255.0 + 0.5) * 256.0) * 0.5 - 4096.0;
+    float b1 = gy + 2.0, b2 = gy + 7.0;
+    float covTop = clamp(b1 - p.y, 0.0, 1.0);
+    float covBand = clamp(min(p.y + 1.0, b2) - max(p.y, b1), 0.0, 1.0);
+    float e = covTop + 0.35 * covBand;
+    vec3 rgb = c.rgb;
+    float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
+    vec3 lit = mix(vec3(luma), rgb, sat) * mult + lift;
+    float dx = (p.x + 0.5 - flashX) * flashInvR;
+    lit += flash * (0.25 + 0.75 * exp(-dx * dx)) * (0.35 + 0.65 * luma);
+    gl_FragColor = vec4(mix(rgb, lit, e), c.a) * gl_Color;
+}
+)";
+
+// The light of the hour (keys at the sky's hours): a multiplier and an added glow (0..255).
+// Daytime is exactly 1 / 0, so noon looks as it always did.
+struct LightKey { double h; std::array<double, 3> mult, lift; };
+const LightKey KEYS[] = {
+    {0, {0.38, 0.44, 0.62}, {5, 8, 20}},      // moonlight
+    {4.4, {0.38, 0.44, 0.62}, {5, 8, 20}},
+    {5.4, {0.52, 0.47, 0.62}, {10, 7, 18}},   // first light: violet
+    {6.6, {1.00, 0.84, 0.68}, {8, 4, 0}},     // sunrise: warm orange
+    {8.2, {1, 1, 1}, {0, 0, 0}},              // day
+    {16.6, {1, 1, 1}, {0, 0, 0}},
+    {18.1, {1.00, 0.90, 0.74}, {6, 3, 0}},    // golden hour
+    {19.3, {0.94, 0.70, 0.60}, {10, 4, 6}},   // sunset: red-orange
+    {20.6, {0.46, 0.44, 0.64}, {6, 7, 20}},   // dusk: blue-violet
+    {22, {0.38, 0.44, 0.62}, {5, 8, 20}},
+    {24, {0.38, 0.44, 0.62}, {5, 8, 20}},
+};
+
+} // namespace
+
+bool Lighting::init() {
+    ok_ = false;
+    if (!sf::Shader::isAvailable()) {
+        log::info("lighting: shaders not available, using the CPU night tint");
+        return false;
+    }
+    // SFML reports compile errors on sf::err(); catch them for the log
+    std::ostringstream errs;
+    std::streambuf* old = sf::err().rdbuf(errs.rdbuf());
+    ok_ = shader_.loadFromMemory(kShader, sf::Shader::Type::Fragment);
+    sf::err().rdbuf(old);
+    if (ok_) log::info("lighting: shader ready");
+    else log::info("lighting: shader failed, using the CPU night tint: {}", errs.str());
+    return ok_;
+}
+
+LightParams Lighting::compute(double hour, double daylight, const Weather& w, double flash, double flashX) {
+    std::array<double, 3> m{1, 1, 1}, l{0, 0, 0};
+    for (size_t k = 0; k + 1 < std::size(KEYS); k++) {
+        const LightKey& a = KEYS[k];
+        const LightKey& b = KEYS[k + 1];
+        if (hour < a.h || hour > b.h) continue;
+        const double t = (hour - a.h) / (b.h - a.h);
+        for (size_t c = 0; c < 3; c++) {
+            m[c] = a.mult[c] + (b.mult[c] - a.mult[c]) * t;
+            l[c] = a.lift[c] + (b.lift[c] - a.lift[c]) * t;
+        }
+        break;
+    }
+    double sat = 1;
+    // clouds: dimmer, flatter, less coloured light (gentler at night: the moonlight is already low)
+    const double cloud = js::clamp(w.cloud, 0, 1);
+    const double avg = (m[0] + m[1] + m[2]) / 3;
+    const double dim = 1 - 0.22 * cloud * (0.5 + 0.5 * daylight);
+    for (double& c : m) c = (c + (avg - c) * cloud * 0.6) * dim;
+    sat -= 0.3 * cloud;
+    // heavy rain and storms: darker and cooler
+    const double storm = js::clamp((w.rain - 0.3) / 0.7, 0, 1);
+    const std::array<double, 3> cool{0.92, 0.97, 1.06};
+    for (size_t c = 0; c < 3; c++) m[c] *= (1 - 0.3 * storm) * (1 + (cool[c] - 1) * storm);
+    sat *= 1 - 0.25 * storm;
+    // fog: milky and washed out
+    const double fog = js::clamp(w.fog, 0, 1);
+    const std::array<double, 3> haze{16, 17, 19};
+    for (size_t c = 0; c < 3; c++) l[c] += haze[c] * fog * (0.3 + 0.7 * daylight);
+    sat *= 1 - 0.25 * fog;
+    // heat: a warmer, harsher sun
+    const double heat = js::clamp((w.temp - 27) / 8, 0, 1) * daylight;
+    m[0] *= 1 + 0.04 * heat;
+    m[2] *= 1 - 0.10 * heat;
+
+    LightParams p;
+    p.mult = {float(m[0]), float(m[1]), float(m[2])};
+    p.lift = {float(l[0] / 255), float(l[1] / 255), float(l[2] / 255)};
+    p.sat = float(std::max(0.0, sat));
+    const double f = js::clamp(flash, 0, 1) * 0.75;
+    p.flash = {float(f * 0.80), float(f * 0.85), float(f)};
+    p.flashX = flashX;
+    // parallax layers: the hue of the light while the sun is up (they darken by themselves at night)
+    const double top = std::max({m[0], m[1], m[2], 1e-6});
+    const double hue = 0.4 * std::min(1.0, daylight * 2);
+    auto byte = [](double v) { return uint8_t(js::round(js::clamp(v, 0, 1) * 255)); };
+    p.backdrop = sf::Color(byte(1 + (m[0] / top - 1) * hue), byte(1 + (m[1] / top - 1) * hue), byte(1 + (m[2] / top - 1) * hue));
+    p.clouds = sf::Color(byte(0.35 + 0.65 * (m[0] + l[0] / 255)), byte(0.35 + 0.65 * (m[1] + l[1] / 255)),
+                         byte(0.35 + 0.65 * (m[2] + l[2] / 255)));
+    p.skyDim = 1 - 0.3 * storm;
+    return p;
+}
+
+const sf::Shader* Lighting::prepare(const WorldView& view, const LightParams& p) {
+    if (!ok_ || view.vw <= 0) return nullptr;
+    shader_.setUniform("tex", sf::Shader::CurrentTexture);
+    shader_.setUniform("ground", view.groundTexture());
+    shader_.setUniform("size", sf::Glsl::Vec2(float(view.vw), float(view.vh)));
+    shader_.setUniform("mult", p.mult);
+    shader_.setUniform("lift", p.lift);
+    shader_.setUniform("sat", p.sat);
+    shader_.setUniform("flash", p.flash);
+    shader_.setUniform("flashX", float(p.flashX - view.x0));
+    shader_.setUniform("flashInvR", 1.f / p.flashRadius);
+    return &shader_;
+}
+
+} // namespace ant

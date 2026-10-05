@@ -15,7 +15,7 @@ class Clouds {
 public:
     bool build(const CloudSet& set);
     void draw(sf::RenderTarget& t, const Camera& cam, const std::vector<Cloud>& list,
-              double cloud, double daylight, double horizon);
+              double cloud, double daylight, double horizon, sf::Color light = sf::Color::White);   // light: rgb of the lighting
 
 private:
     static constexpr int CELL_W = 64, CELL_H = 32;   // sprites are at most 60 x 27

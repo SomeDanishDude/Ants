@@ -105,7 +105,7 @@ void Backdrop::update(const World& world, const Biome& biome, int season, const 
     }
 }
 
-void Backdrop::draw(sf::RenderTarget& t, const Camera& cam, double worldW) const {
+void Backdrop::draw(sf::RenderTarget& t, const Camera& cam, double worldW, sf::Color tint) const {
     const double z = cam.zoom, top = cam.top();
     // The layer textures hold premultiplied colour after multisample resolve.
     sf::RenderStates st;
@@ -120,6 +120,7 @@ void Backdrop::draw(sf::RenderTarget& t, const Camera& cam, double worldW) const
         sf::Sprite s(rt_[size_t(L)].getTexture());
         s.setPosition({float((0 - lx0) * z), float((0 - top) * z)});
         s.setScale({float(z), float(z)});
+        s.setColor(tint);   // (premultiplied colour stays valid: the tint only scales the channels down)
         t.draw(s, st);
     }
 }

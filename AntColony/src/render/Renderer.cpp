@@ -63,12 +63,23 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     const double hour = sim.time.hour();
     const double daylight = sim.time.daylight();
     const double cloud = weather.cloud;
+
+    // G1 lighting: the shader lights the world image; clouds and the parallax layers take its
+    // colour, and storms darken the sky
+    if (!lightingTried_ && shaders) {
+        lightingTried_ = true;
+        lighting_.init();
+    }
+    const bool lit = shaders && lighting_.ok();
+    weatherFx_.preFrame(weather);
+    const LightParams lp = lit ? Lighting::compute(hour, daylight, weather, weatherFx_.flash(), weatherFx_.flashX()) : LightParams{};
+
     const SkyColors sky = skyAt(hour);
     const Rgb grey = shadeRgb({128, 138, 150}, 0.25 + 0.75 * daylight);
     const Rgb greyB = shadeRgb({166, 174, 184}, 0.25 + 0.75 * daylight);
-    const Rgb skyTop = mixRgb(sky.top, grey, cloud * 0.75);
-    const Rgb skyBot = mixRgb(sky.bot, greyB, cloud * 0.75);
-    const double light = js::clamp(0.28 + 0.72 * daylight * (1 - cloud * 0.35), 0, 1);
+    const Rgb skyTop = shadeRgb(mixRgb(sky.top, grey, cloud * 0.75), lp.skyDim);
+    const Rgb skyBot = shadeRgb(mixRgb(sky.bot, greyB, cloud * 0.75), lp.skyDim);
+    const double light = js::clamp(0.28 + 0.72 * daylight * (1 - cloud * 0.35), 0, 1) * lp.skyDim;
 
     const double top = cam.top();
     auto sy = [&](double wy) { return (wy - top) * z; };
@@ -81,25 +92,27 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
         sky_.drawStars(t, z, world.surfBase, sy(0), horizon, daylight, cloud, in.realTime);
         sky_.drawSunMoon(t, hour, horizon, z, cloud);
         lap(0);
-        clouds_.draw(t, cam, weather.clouds, cloud, daylight, horizon);
+        clouds_.draw(t, cam, weather.clouds, cloud, daylight, horizon, lp.clouds);
         lap(1);
         const std::array<int, 3> bot = {js::toInt32(skyBot[0]), js::toInt32(skyBot[1]), js::toInt32(skyBot[2])};
         backdrop_.update(world, *sim.biome, sim.time.season(), bot, light);
-        backdrop_.draw(t, cam, world.W);
+        backdrop_.draw(t, cam, world.W, lp.backdrop);
     }
     lap(2);
 
-    // the pixel world
+    // the pixel world (tinted on the CPU without shaders)
     view.begin(world, sim.plants->flora, cam, sim.time.tick);
     lap(3);
     if (sim.colony) drawColony(view, *sim.colony, sprites_, roleView, z, view.lut());
     if (sim.creatures) drawCreatures(view, *sim.creatures, raiderSprites_, z, view.lut());
     lap(4);
-    view.end(world, daylight, cloud);
+    view.end(world, daylight, cloud, !lit);
     lap(5);
-    view.draw(t, cam);
+    const sf::Shader* shader = nullptr;
+    if (lit) shader = lighting_.prepare(view, lp);
+    view.draw(t, cam, shader);
     lap(6);
-    weatherFx_.draw(t, cam, view, world, weather, in.realDt, light, effects);
+    weatherFx_.draw(t, cam, view, world, weather, in.realDt, light, effects, lit ? 0.5 : 1);
     effects.draw(t, cam);
     t.display();
 

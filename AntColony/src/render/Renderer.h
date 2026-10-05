@@ -2,7 +2,7 @@
 // Frame composition (port of render.js frame()). Pass structure:
 //   1. scene RenderTexture: sky gradient, stars, sun/moon, clouds, parallax backdrop, pixel world
 //      (terrain, flora, brood, ants, creatures), weather and effects
-//                                  <- the G1-G4 lighting/bloom shaders hook in here
+//      (the world image is lit by the G1 lighting shader, render/Lighting; G2-G4 hook in here)
 //   2. the scene is drawn to the output target, then overlays (crown, creature tags), event
 //      markers and the UI on top.
 #include <array>
@@ -17,6 +17,7 @@
 #include "render/Effects.h"
 #include "render/EntityDraw.h"
 #include "render/IconAtlas.h"
+#include "render/Lighting.h"
 #include "render/Markers.h"
 #include "render/Overlays.h"
 #include "render/Sky.h"
@@ -61,6 +62,7 @@ public:
     double uiScale = 1.0;                                       // M5: from the monitor DPI
     std::function<void(sf::RenderTarget&, const Camera&)> ui;   // M5: HUD, panel
     RenderProfile* profile = nullptr;                          // benchmarks only
+    bool shaders = true;                                        // false: the CPU fallback (--no-shaders)
 
 private:
     Sky sky_;
@@ -73,6 +75,8 @@ private:
     const ui::Fonts* fonts_ = nullptr;
     sf::RenderTexture scene_;
     bool sceneOk_ = false;
+    Lighting lighting_;
+    bool lightingTried_ = false;
 };
 
 } // namespace ant

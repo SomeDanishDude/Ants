@@ -29,6 +29,8 @@ CommandLine CommandLine::parse(const std::vector<std::string>& args) {
         else if (a == "--tab") { if (auto v = value(i)) cl.tab = *v; }
         else if (a == "--tool") { if (auto v = value(i)) cl.tool = *v; }
         else if (a == "--hud") cl.hud = true;
+        else if (a == "--lightning") cl.lightning = true;
+        else if (a == "--no-shaders") cl.noShaders = true;
         else if (a == "--menu") cl.menu = true;
         else if (a == "--select") cl.select = true;
         else if (a == "--scale") { if (auto v = value(i)) cl.scale = std::clamp(std::stod(*v), 0.5, 4.0); }

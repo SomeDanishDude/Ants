@@ -11,8 +11,15 @@
 
 namespace ant {
 
+void WeatherFx::preFrame(const Weather& w) {
+    if (w.lightning && w.lightning->t > 12) {
+        flash_ = 1;
+        flashX_ = w.lightning->x;
+    }
+}
+
 void WeatherFx::draw(sf::RenderTarget& t, const Camera& cam, const WorldView& view, const World& world,
-                     const Weather& w, double realDt, double light, Effects& effects) {
+                     const Weather& w, double realDt, double light, Effects& effects, double flashOverlay) {
     const double z = cam.zoom, left = cam.left(), top = cam.top();
     auto sx = [&](double wx) { return float((wx - left) * z); };
     auto sy = [&](double wy) { return float((wy - top) * z); };
@@ -59,7 +66,7 @@ void WeatherFx::draw(sf::RenderTarget& t, const Camera& cam, const WorldView& vi
     // lightning: a soft blue halo of wider strokes under the bright core (bloom replaces this in G3)
     if (w.lightning) {
         const Lightning& L = *w.lightning;
-        if (L.t > 12) flash_ = 1;
+        if (L.t > 12) { flash_ = 1; flashX_ = L.x; }
         std::vector<sf::Vector2f> pts;
         for (const auto& p : L.path) pts.push_back({sx(p[0]), sy(p[1])});
         const float core = float(std::max(2.0, z * 0.8));
@@ -67,7 +74,7 @@ void WeatherFx::draw(sf::RenderTarget& t, const Camera& cam, const WorldView& vi
         batch_.polyline(pts, core, draw::rgba8(255, 255, 230, 0.95));
     }
     if (flash_ > 0.01) {
-        batch_.rect(0, 0, cw, ch, draw::rgba8(235, 240, 255, std::round(flash_ * 0.55 * 1000) / 1000));
+        batch_.rect(0, 0, cw, ch, draw::rgba8(235, 240, 255, std::round(flash_ * 0.55 * flashOverlay * 1000) / 1000));
         flash_ *= std::pow(0.82, fdt);
     }
     // fog

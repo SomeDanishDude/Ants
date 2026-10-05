@@ -1,0 +1,43 @@
+#pragma once
+// G1: outdoor lighting by time of day, weather and lightning. A GLSL 1.20 fragment shader is applied
+// while the world image is drawn: cells above the ground line are lit by the light of the hour (warm
+// at sunrise and sunset, cool moonlight at night, grey and dim under rain clouds) and by lightning
+// near the bolt; the soil below is left to G2. Where shaders are unavailable (or --no-shaders) the
+// web version's CPU night tint is used instead (WorldView), so the game still looks as before.
+#include "render/Sfml.h"
+
+namespace ant {
+
+class Weather;
+class WorldView;
+
+struct LightParams {
+    sf::Glsl::Vec3 mult{1, 1, 1};   // multiplies outdoor colours
+    sf::Glsl::Vec3 lift{0, 0, 0};   // added afterwards, 0..1 (sky glow: keeps nights readable)
+    float sat = 1;                  // colour saturation (overcast light is flatter)
+    sf::Glsl::Vec3 flash{0, 0, 0};  // lightning light at the bolt, 0..1 per channel
+    double flashX = 0;              // bolt position, world cells
+    float flashRadius = 110;        // cells
+    // no shader needed: vertex colours for the parallax layers (the light's hue only: they have
+    // their own day/night shading) and for the clouds (lit like the outdoors, never below a third)
+    sf::Color backdrop = sf::Color::White;
+    sf::Color clouds = sf::Color::White;
+    double skyDim = 1;              // storms darken the sky gradient and the backdrop's light too
+};
+
+class Lighting {
+public:
+    bool init();                    // compiles the shader (logs the outcome); false = use the fallback
+    bool ok() const { return ok_; }
+
+    // flash: the lightning flash level (0..1, WeatherFx), flashX its bolt in world cells
+    static LightParams compute(double hour, double daylight, const Weather& weather, double flash, double flashX);
+    // The shader with its uniforms set for drawing `view` (the sprite binds the world texture).
+    const sf::Shader* prepare(const WorldView& view, const LightParams& p);
+
+private:
+    sf::Shader shader_;
+    bool ok_ = false;
+};
+
+} // namespace ant
