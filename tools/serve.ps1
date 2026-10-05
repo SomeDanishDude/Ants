@@ -1,8 +1,8 @@
 # Tiny static file server used only for development/testing in Claude's browser pane.
-# The game itself runs straight from index.html (no server needed).
+# Used for testing the frozen web prototype (and capturing reference data for the C++ port).
 param([int]$Port = 8765)
 
-$root = (Resolve-Path (Join-Path $PSScriptRoot '..\game')).Path
+$root = (Resolve-Path (Join-Path $PSScriptRoot '..\web-prototype')).Path
 $listener = [System.Net.HttpListener]::new()
 $listener.Prefixes.Add("http://localhost:$Port/")
 $listener.Start()

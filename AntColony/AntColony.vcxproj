@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AntColony: the game (window, rendering, UI, input) built on SFML 3 and AntSim. -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <ProjectGuid>{A1C3E5F7-1B2D-4F6A-8C0E-3D5F7A9B1C22}</ProjectGuid>
+    <RootNamespace>AntColony</RootNamespace>
+    <Keyword>Win32Proj</Keyword>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <VcpkgManifestInstall>false</VcpkgManifestInstall>
+    <VcpkgInstalledDir>$(MSBuildThisFileDirectory)vcpkg_installed\</VcpkgInstalledDir>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>$(DefaultPlatformToolset)</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)'=='Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <Import Project="build\Common.props" />
+  <!-- F5 / Ctrl+F5 in Visual Studio -->
+  <PropertyGroup Condition="'$(Configuration)'=='Debug'">
+    <!-- Debug runs keep their own colony, settings and logs in AntColony\debug-data, so debugging never
+         touches the real save in %APPDATA%\AntColony. Dev keys are always on in Debug builds. -->
+    <LocalDebuggerCommand>$(OutDir)AntColony.exe</LocalDebuggerCommand>
+    <LocalDebuggerCommandArguments>--data "$(MSBuildThisFileDirectory)debug-data"</LocalDebuggerCommandArguments>
+    <LocalDebuggerWorkingDirectory>$(OutDir)</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)'=='Release'">
+    <!-- Release runs the published game in AntColony\dist (what the Desktop shortcut opens), with the
+         real colony. -->
+    <LocalDebuggerCommand>$(MSBuildThisFileDirectory)dist\AntColony.exe</LocalDebuggerCommand>
+    <LocalDebuggerWorkingDirectory>$(MSBuildThisFileDirectory)dist\</LocalDebuggerWorkingDirectory>
+    <DebuggerFlavor>WindowsLocalDebugger</DebuggerFlavor>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EntryPointSymbol>mainCRTStartup</EntryPointSymbol>
+      <AdditionalDependencies>opengl32.lib;bcrypt.lib;ole32.lib;shell32.lib;dwmapi.lib;dbghelp.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+    <Manifest>
+      <AdditionalManifestFiles>$(MSBuildThisFileDirectory)assets\AntColony.manifest;%(AdditionalManifestFiles)</AdditionalManifestFiles>
+    </Manifest>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\app\*.cpp" />
+    <ClCompile Include="src\render\*.cpp" />
+    <ClCompile Include="src\ui\*.cpp" />
+    <ClCompile Include="src\platform\*.cpp" />
+    <ClInclude Include="src\app\*.h" />
+    <ClInclude Include="src\render\*.h" />
+    <ClInclude Include="src\ui\*.h" />
+    <ClInclude Include="src\platform\*.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="assets\AntColony.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="AntSim.vcxproj">
+      <Project>{6B8E1D9A-3C2F-4E7A-9B1D-2F4C6A8E0B11}</Project>
+    </ProjectReference>
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <!-- Release builds publish the game to AntColony\dist (exe + the SFML/zlib DLLs vcpkg copied next to
+       it) and put the Desktop shortcut back if it is missing. While the published game is running its
+       files are locked: the copy is then skipped with a warning (close the game and build again). -->
+  <Target Name="PublishToDist" AfterTargets="Build" Condition="'$(Configuration)'=='Release'">
+    <ItemGroup>
+      <AntPublishFiles Include="$(OutDir)AntColony.exe;$(OutDir)*.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(AntPublishFiles)" DestinationFolder="$(MSBuildThisFileDirectory)dist\" SkipUnchangedFiles="true" Retries="0" ContinueOnError="WarnAndContinue" />
+    <Message Importance="high" Text="Published to $(MSBuildThisFileDirectory)dist" Condition="'$(MSBuildLastTaskResult)'=='true'" />
+    <Warning Text="AntColony\dist was not updated because the game is running. Close it and build again." Condition="'$(MSBuildLastTaskResult)'!='true'" />
+    <Exec Command="powershell -NoProfile -ExecutionPolicy Bypass -File &quot;$(MSBuildThisFileDirectory)..\tools\command-line\install-shortcut.ps1&quot; -OnlyIfMissing" ContinueOnError="true" />
+  </Target>
+</Project>

@@ -1,4 +1,4 @@
-# Draws the pixel-ant icon: game/icon.png (favicon) and game/icon.ico (desktop shortcut).
+# Draws the pixel-ant icon into AntColony/assets (icon.png + icon.ico used by the exe).
 Add-Type -AssemblyName System.Drawing
 
 $art = @(
@@ -60,7 +60,8 @@ function New-Icon([int]$size) {
   return $bmp
 }
 
-$out = Join-Path $PSScriptRoot '..\game'
+$out = Join-Path $PSScriptRoot '..\AntColony\assets'
+New-Item -ItemType Directory -Force $out | Out-Null
 $png64 = New-Icon 64
 $png64.Save((Join-Path $out 'icon.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 

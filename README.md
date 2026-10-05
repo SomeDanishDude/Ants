@@ -4,16 +4,23 @@ A living, pixel-art ant farm for your desktop, inspired by the *ants.sim* and *f
 Every world is randomly generated, the physics are real (soil, water, moisture, cave-ins), and random
 events come from true randomness (your PC's crypto random source), so no two runs are the same.
 
+It is a native Windows game written in C++20 with SFML 3. (The original browser version lives on,
+frozen, in `web-prototype/`.)
+
 ## Starting the game
 
-Double-click **Ant Colony** on your Desktop. It opens in its own borderless Microsoft Edge window.
-Nothing needs to be installed.
+Double-click **Ant Colony** on your Desktop, or run `AntColony\dist\AntColony.exe`.
 
-- The first time, **maximize the window**; Edge remembers the size after that. **F11** = true fullscreen.
-- If the shortcut ever goes missing, run `tools/install-shortcut.ps1` again, or simply open `game/index.html`.
-- The game **autosaves** every two minutes and when you close the window. Use **Continue** on the menu.
-  *Panel → Game → Export save file* writes a backup `.antsave` file you can import later.
-- The simulation pauses while the window is minimized.
+- The menu shows a random world playing in the background. **Play this world**, **Roll another
+  random world**, or open **New world settings** to pick a seed, biome, ant species, start and season.
+- **Continue saved colony** picks up where you left off. The game **autosaves** every two minutes,
+  when you minimize the window and when you close it. The simulation pauses while minimized.
+- **Import save** opens `.antsave` files: your own exports, and saves from the old browser version
+  (they are converted to the new format; a web save that had lost its plants gets the world's
+  plants back).
+- The window remembers its size, position and fullscreen state. **F11** = borderless fullscreen.
+- Saves, settings and logs live in `%APPDATA%\AntColony` (`autosave.antsave` plus the previous
+  autosave as `autosave.antsave.prev`, `settings.json`, `logs\last.log`).
 
 ## What's simulated
 
@@ -29,37 +36,84 @@ Nothing needs to be installed.
   ants dig, the oldest forage. Ants lay pheromone trails, recruit nest-mates to food, carry soil out to build
   mounds, store seeds in granaries, carry the dead to the midden, and rescue brood from flooding chambers.
 - **Wildlife & events**: wolf spiders, centipedes, raiding rival ants, birds, moles tunneling through the
-  nest, earthworms after rain, dead insects, fruit falls and mast years.
-- **Story**: every notable moment (kills, floods, cave-ins, discoveries, first hatchlings, milestones) is announced
-  with a marker in the world and kept in the *Story* tab chronicle. Click any 📍 notice to jump there; big moments
-  can slow the game down so you don't miss them. The queen wears a glowing crown and every ant shows its job.
+  nest, earthworms after rain, dead insects, fruit falls and mast years. Random events can be switched
+  off in *Panel → World*.
+- **Story**: every notable moment (kills, floods, cave-ins, discoveries, first hatchlings, milestones) is
+  announced with a marker in the world and kept in the *Story* tab chronicle. Click any notice with a pin
+  to jump there; big moments can slow the game down so you don't miss them. The queen wears a glowing
+  crown and every ant shows its job.
 
 ## Playing
 
-You are both **colony manager** and **god**.
+You are the **colony manager**: you guide the colony, nature does the rest.
 
 | Key | Action |
 | --- | --- |
-| WASD / arrows / right-drag | Pan |
+| WASD / arrows / right-drag | Pan (Shift = faster) |
 | Mouse wheel, + / − | Zoom |
 | Space | Pause |
 | 1 – 6 | Speed 1× … 32× |
-| Tab | Colony panel (stats, priorities, upgrades, weather, saves) |
+| Tab | Colony panel (stats, story, priorities, upgrades, world, game) |
 | H | Hide the HUD (good for recording your own reels) |
-| V | Follow the selected ant |
+| I | Inspect: click an ant, creature or soil; drag to pan |
+| V | Follow the selected ant or creature |
 | P / M / T | Plan, moisture and pheromone-trail views |
 | R | Ant roles: coloured pips → full colour view → off |
 | O | Director camera (follows the most interesting thing happening) |
+| Esc | Clear the tool, selection and camera follow; with nothing to clear, open the menu |
+| F11 | Borderless fullscreen |
 
-**Manage**: B paints tunnels to dig · C places a chamber (nursery, granary, gallery, midden, royal) · X cancels plans.
+**Manage**: B paints tunnels to dig · C places a chamber (nursery, granary, gallery, midden, royal) · X cancels
+plans. *Panel → Manage* shifts the colony's priorities and lets it plan its own expansions.
 Spend stored food on **upgrades** (packed walls, weather sense, soldiers, aphid herding, nuptial flights…).
 
-**God**: G water · F food · N soil · K rock · E excavate · Z release an animal · L lightning. The *World* tab in
-the panel lets you summon any weather or event.
+## Building from source
+
+Needs **Visual Studio 2026** with the *Desktop development with C++* workload and its **vcpkg** component.
+SFML 3.0.2, zlib and nlohmann-json are fetched by vcpkg (manifest mode) on the first build.
+
+Open `AntColony\AntColony.sln` (projects: **AntColony** = the game and the startup project, **AntSim** =
+the simulation and saves, **AntTests** = tests and benchmarks):
+
+- **Debug + F5** builds and starts the game under the debugger. Debug runs keep their own colony,
+  settings and logs in `AntColony\debug-data`, so they never touch your real save; dev keys are on.
+- **Release + Build** also publishes the game to `AntColony\dist` (exe + DLLs), which the Desktop
+  shortcut opens, and recreates the shortcut if it is missing. **Release + F5** runs that published
+  game with your real colony. (If the game is running, dist is skipped with a warning.)
+- **AntTests + Ctrl+F5** runs every test; put group names (e.g. `save import`, `bench`, `_sample`)
+  into *Debugging → Command Arguments* to run only those.
+
+The simulation spreads its heaviest work (soil moisture rows, the drawn world image) over all CPU
+cores, and gives the same results whatever the number of cores.
+
+Command-line equivalents, if you prefer them, are in `tools\command-line\`: `build.ps1`, `test.ps1`,
+`publish.ps1`, `install-shortcut.ps1`.
+
+The tests compare the simulation with reference data recorded from the browser version (world
+generation and colony founding match it bit for bit), check physics, colony and wildlife behaviour,
+saves (a native save loads back byte for byte and keeps running identically) and importing web saves,
+and benchmark the tick rate. `AntTests.exe _sample` shows where the simulation spends its time.
+
+### Useful command-line options
+
+| Option | |
+| --- | --- |
+| `--seed S --biome B` | open that world directly (skip the menu) |
+| `--load FILE` | open a `.antsave` |
+| `--data DIR` | keep settings, saves and logs in DIR (for testing without touching your colony) |
+| `--shot out.png` | render one frame off-screen and exit (`--size`, `--cam x,y,zoom`, `--run N`, `--weather KEY`, `--hud`, `--tab NAME`, `--menu`, `--select`, `--tool NAME`) |
+| `--bench-render N` | with `--shot`: time N frames and log the stages (`--sample` adds a profile) |
+| `--icon-sheet out.png` | save all pixel icons as a sheet |
+| `--dev` | dev keys in Release builds: PageUp/PageDown scrub the clock, F6 next weather, F5 new world |
+
+The full list is at the top of `AntColony/src/app/CommandLine.h`.
 
 ## Files
 
-- `game/`: the game itself (plain HTML + JavaScript, no build step)
-- `tools/install-shortcut.ps1`: recreates the desktop shortcut
-- `tools/make-icon.ps1`: regenerates the icon
-- `tools/serve.ps1`: tiny local web server, used only for development/testing
+- `AntColony/`: the game (Visual Studio solution, sources in `src/`, tests in `tests/`)
+  - `src/core` random numbers, noise, JS-exact maths · `src/sim` the simulation · `src/io` saves
+  - `src/render` world rendering · `src/ui` HUD, panel and menu · `src/app` game loop, input, settings
+- `web-prototype/`: the original browser version (frozen; it still has the old god tools)
+- `tools/`: `serve.ps1` serves the web prototype (for comparisons), `make-icon.ps1` draws the icon;
+  `tools/command-line/` has optional build / test / publish / shortcut scripts
+- `reference/`: the reels' screenshots that inspired the look
