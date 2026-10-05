@@ -2,8 +2,9 @@
 // Frame composition (port of render.js frame()). Pass structure:
 //   1. scene RenderTexture: sky gradient, stars, sun/moon, clouds, parallax backdrop, pixel world
 //      (terrain, flora, brood, ants, creatures), weather and effects
-//      (the world image is lit by the lighting shader, render/Lighting + LightMap; G3-G4 hook in here)
-//   2. the scene is drawn to the output target, then overlays (crown, creature tags), event
+//      (the world image is lit by the lighting shader, render/Lighting + LightMap; G4 hooks in here)
+//   2. G3: an emissive image of what shines, blurred (render/Bloom)
+//   3. the scene and its bloom are drawn to the output target, then overlays (crown, creature tags), event
 //      markers and the UI on top.
 #include <array>
 #include <functional>
@@ -12,6 +13,7 @@
 
 #include "render/AntSprites.h"
 #include "render/Backdrop.h"
+#include "render/Bloom.h"
 #include "render/Camera.h"
 #include "render/Clouds.h"
 #include "render/Effects.h"
@@ -32,7 +34,7 @@ namespace ui { class Fonts; }
 
 // Time per stage of Renderer::frame (CPU side; attach to Renderer::profile in benchmarks).
 struct RenderProfile {
-    static constexpr int N = 12;
+    static constexpr int N = 13;
     std::array<double, N> ms{};
     int frames = 0;
     static const char* name(int k);
@@ -64,6 +66,7 @@ public:
     std::function<void(sf::RenderTarget&, const Camera&)> ui;   // M5: HUD, panel
     RenderProfile* profile = nullptr;                          // benchmarks only
     bool shaders = true;                                        // false: the CPU fallback (--no-shaders)
+    bool bloom = true;                                          // false: no glow (--no-bloom)
 
 private:
     Sky sky_;
@@ -78,6 +81,7 @@ private:
     bool sceneOk_ = false;
     Lighting lighting_;
     LightMap lightMap_;
+    Bloom bloom_;
     bool lightingTried_ = false;
 };
 

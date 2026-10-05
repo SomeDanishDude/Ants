@@ -22,9 +22,12 @@ public:
     void preFrame(const Weather& weather);
     double flash() const { return flash_; }
     double flashX() const { return flashX_; }
-    // `flashOverlay` scales the white full-screen flash (less of it when the world itself is lit)
+    // `flashOverlay` scales the white full-screen flash (less of it when the world itself is lit);
+    // with `bloom` the bolt gets its glow from the bloom instead of wide halo strokes
     void draw(sf::RenderTarget& t, const Camera& cam, const WorldView& view, const World& world,
-              const Weather& weather, double realDt, double light, Effects& effects, double flashOverlay = 1);
+              const Weather& weather, double realDt, double light, Effects& effects, double flashOverlay = 1, bool bloom = false);
+    // G3: the bolt into the bloom's emissive image
+    void drawEmissive(sf::RenderTarget& t, const Camera& cam, const Weather& weather);
     void clear() { precip_.clear(); flash_ = 0; }
 
 private:

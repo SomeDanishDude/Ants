@@ -20,7 +20,9 @@ class Effects {
 public:
     void add(const Effect& e) { list_.push_back(e); }
     void clear() { list_.clear(); }
-    void draw(sf::RenderTarget& t, const Camera& cam);
+    void draw(sf::RenderTarget& t, const Camera& cam);   // ages the effects
+    // G3: the soul wisps into the bloom's emissive image (after draw)
+    void drawEmissive(sf::RenderTarget& t, const Camera& cam);
 
 private:
     std::vector<Effect> list_;

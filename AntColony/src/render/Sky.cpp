@@ -65,16 +65,21 @@ void Sky::drawStars(sf::RenderTarget& t, double zoom, double surfBase, double wo
     batch_.draw(t);
 }
 
-void Sky::drawSunMoon(sf::RenderTarget& t, double hour, double horizon, double zoom, double cloud) {
-    const double cw = t.getSize().x;
+void Sky::drawSunMoon(sf::RenderTarget& t, double hour, double horizon, double zoom, double cloud, bool emissive) {
+    const double cw = t.getView().getSize().x;   // (the emissive image is smaller, with a full-size view)
     batch_.clear();
-    auto body = [&](double tt, double r, sf::Color col, sf::Color glow) {
+    auto body = [&](double tt, double r, sf::Color col, sf::Color glow, double shine) {
         if (tt < 0 || tt > 1) return;
         const double x = cw * (0.1 + 0.8 * tt);
         const double y = horizon - std::sin(std::numbers::pi * tt) * std::max(120.0, horizon * 0.82) + 20;
         const double rr = r * std::max(2.0, zoom) / 3 * 3;
-        batch_.radial(float(x), float(y), float(rr * 0.5), float(rr * 3.2), glow, draw::rgba8(255, 240, 200, 0));
-        col.a = uint8_t(js::round(255 * (1 - cloud * 0.75)));
+        if (emissive) {
+            const double k = shine * (1 - cloud * 0.85);
+            col = sf::Color(uint8_t(js::round(col.r * k)), uint8_t(js::round(col.g * k)), uint8_t(js::round(col.b * k)));
+        } else {
+            batch_.radial(float(x), float(y), float(rr * 0.5), float(rr * 3.2), glow, draw::rgba8(255, 240, 200, 0));
+            col.a = uint8_t(js::round(255 * (1 - cloud * 0.75)));
+        }
         // chunky pixel disc
         const double px = std::max(2.0, js::round(zoom));
         const int R = int(js::round(rr / px));
@@ -83,10 +88,10 @@ void Sky::drawSunMoon(sf::RenderTarget& t, double hour, double horizon, double z
             batch_.rect(float(js::round(x - span * px)), float(js::round(y + j * px)), float((span * 2 + 1) * px), float(px), col);
         }
     };
-    body((hour - 5.8) / 14.4, 6, draw::hex("#fff3c4"), draw::rgba8(255, 236, 170, 0.55));
+    body((hour - 5.8) / 14.4, 6, draw::hex("#fff3c4"), draw::rgba8(255, 236, 170, 0.55), 1.0);
     double mt = (hour - 19) / 11;
     if (hour < 7) mt = (hour + 5) / 11;
-    body(mt, 5, draw::hex("#e9eef7"), draw::rgba8(200, 215, 255, 0.18));
+    body(mt, 5, draw::hex("#e9eef7"), draw::rgba8(200, 215, 255, 0.18), 0.4);
     batch_.draw(t);
 }
 

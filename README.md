@@ -34,7 +34,8 @@ Double-click **Ant Colony** on your Desktop, or run `AntColony\dist\AntColony.ex
   with lightning, deluges, snow, fog, heatwaves, droughts and cold snaps. The light follows the hour and
   the weather: warm sunrises and sunsets, cool moonlight, dark storms, and lightning that lights up the land.
   Underground it grows darker with depth and in narrow tunnels, daylight seeps in through the entrances,
-  and the queen's chamber and the nurseries glow warm.
+  and the queen's chamber and the nurseries glow warm. The sun, lightning, the queen's crown and glints
+  on wet ground shine with a soft glow (bloom).
 - **The colony**: the queen lays eggs; eggs become larvae, then pupae, then workers. Young ants nurse, older
   ants dig, the oldest forage. Ants lay pheromone trails, recruit nest-mates to food, carry soil out to build
   mounds, store seeds in granaries, carry the dead to the midden, and rescue brood from flooding chambers.
@@ -108,6 +109,7 @@ and benchmark the tick rate. `AntTests.exe _sample` shows where the simulation s
 | `--bench-render N` | with `--shot`: time N frames and log the stages (`--sample` adds a profile) |
 | `--icon-sheet out.png` | save all pixel icons as a sheet |
 | `--no-shaders` | draw without the lighting shader (what happens automatically if a graphics driver can't run it) |
+| `--no-bloom` | draw without the glow only |
 | `--dev` | dev keys in Release builds: PageUp/PageDown scrub the clock, F6 next weather, F7 lightning at the camera, F5 new world |
 
 The full list is at the top of `AntColony/src/app/CommandLine.h`.

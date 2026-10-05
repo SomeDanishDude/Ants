@@ -49,4 +49,20 @@ void Effects::draw(sf::RenderTarget& t, const Camera& cam) {
     rings_.draw(t);
 }
 
+void Effects::drawEmissive(sf::RenderTarget& t, const Camera& cam) {
+    const double z = cam.zoom, left = cam.left(), top = cam.top();
+    fill_.clear();
+    for (const Effect& e : list_) {
+        if (e.kind != Effect::Kind::Soul) continue;
+        // the same wisp as in draw(), glowing
+        const double p = 1 - double(e.t) / e.T, s = std::max(2.0, z * 0.5);
+        const double k = 0.55 * (1 - p);
+        const sf::Color c(uint8_t(std::round(245 * k)), uint8_t(std::round(240 * k)), uint8_t(std::round(230 * k)));
+        const double x = (e.x + 0.5 - left) * z + std::sin(p * 9) * s, y = (e.y - top) * z - p * 10 * s;
+        fill_.rect(float(x - s / 2), float(y - s * 1.5), float(s), float(s * 3), c);
+        fill_.rect(float(x - s * 1.5), float(y - s / 2), float(s * 3), float(s), c);
+    }
+    fill_.draw(t);
+}
+
 } // namespace ant

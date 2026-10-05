@@ -39,7 +39,7 @@ void WorldView::begin(const World& world, const std::vector<uint32_t>& flora, co
     uint32_t* const out = buf.data();
     const double base = world.surfBase;
     const int tickShift = int(tick >> 4);
-    const bool showPlan = show.plan, showMoist = show.moisture, showPher = show.pher;
+    const bool showPlan = show.plan, showMoist = show.moisture, showPher = show.pher, glints = tagGlints;
     const auto& soil = MP.soil; const auto& moistHold = MP.moistHold;
 
     // rows only read the world, so bands of rows are built on all cores
@@ -65,16 +65,22 @@ void WorldView::begin(const World& world, const std::vector<uint32_t>& flora, co
                 int sh = shade[i] >> 6;
                 const int mo = moistHold[m] ? moist[i] >> 5 : 0;
                 int rim = 0;
+                uint32_t glint = 0xff000000u;
                 if (soil[m] || m == M::ROOT) {
                     if ((mat[i - 1] == M::AIR && bg[i - 1]) || (mat[i + 1] == M::AIR && bg[i + 1]) ||
                         (mat[i - W] == M::AIR && bg[i - W]) || (mat[i + W] == M::AIR && bg[i + W])) rim = 1;
+                    if (glints && soil[m] && y > 0 && mat[i - W] == M::AIR && !bg[i - W] && moist[i] > 150) glint = GLINT_WET;
                 } else if (m == M::WATER) {
                     sh = ((shade[i] >> 6) + (((x >> 2) + tickShift + (y >> 1)) >> 3)) & 3;
-                    if (y > 0 && mat[i - W] == M::AIR) sh = 3;
+                    if (y > 0 && mat[i - W] == M::AIR) {
+                        sh = 3;
+                        if (glints) glint = GLINT_WATER;
+                    }
                 }
                 c = lut[lutIndex(vis, sh, mo, rim, dl)];
                 if (showPlan && (flags[i] & Flag::PLAN) && ((x + y) & 1)) c = blendU32(c, 0xffffffffu, 0.45);
                 if (showMoist && moistHold[m]) c = blendU32(c, 0xffd06020u, moist[i] / 255.0 * 0.85);
+                c = (c & 0x00ffffffu) | glint;
             }
             if (showPlan && m == M::AIR && (flags[i] & Flag::PLAN) && bg[i] && ((x + y) & 3) == 0) c = blendU32(c, 0xffffffffu, 0.12);
             if (showPher && pher[i] > 0.02f) c = blendU32(c ? c : 0xff000000u, 0xff40e060u, std::min(0.8, double(pher[i])));

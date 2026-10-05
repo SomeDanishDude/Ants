@@ -23,7 +23,8 @@ namespace {
 // tint's coverage: full above ground line + 2, a 0.35 band down to + 7, nothing below. Outdoors
 // (G1) the light of the hour applies; underground (G2) the ambient light falls with depth and
 // in enclosed tunnels, and the LightMap adds daylight from the openings and the chambers' glow.
-// Entity pixels come with alpha 254: they are drawn opaque and never darker than `entityMin`.
+// Tagged pixels (alpha 252-254, see WorldView) are drawn opaque; entity pixels (254) are never darker
+// than `entityMin`.
 const char* kShader = R"(#version 120
 uniform sampler2D tex;
 uniform sampler2D ground;
@@ -57,7 +58,8 @@ void main() {
     float covTop = clamp(b1 - p.y, 0.0, 1.0);
     float covBand = clamp(min(p.y + 1.0, b2) - max(p.y, b1), 0.0, 1.0);
     float e = covTop + 0.35 * covBand;
-    bool entity = c.a > 0.99 && c.a < 0.999;
+    float tag = floor(c.a * 255.0 + 0.5);
+    bool entity = tag == 254.0;
     vec3 rgb = c.rgb;
 
     float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
@@ -71,7 +73,42 @@ void main() {
     if (entity) L = max(L, vec3(entityMin));
     vec3 under = rgb * min(L, vec3(1.3)) + m.g * glow * glowEmit + m.r * leak * sky * leakEmit;
 
-    gl_FragColor = vec4(mix(under, lit, e), entity ? 1.0 : c.a) * gl_Color;
+    gl_FragColor = vec4(mix(under, lit, e), tag >= 252.0 ? 1.0 : c.a) * gl_Color;
+}
+)";
+
+// G3: the world in the emissive image (render/Bloom). Glints: each water-surface cell (alpha 253)
+// and wet ground cell (252) flashes now and then in the light of the hour; the warm chamber light
+// glows a little. Every other opaque pixel is black, hiding what shines behind it; the sky stays
+// transparent.
+const char* kEmissive = R"(#version 120
+uniform sampler2D tex;
+uniform sampler2D meta;
+uniform vec2 size;
+uniform vec2 origin;
+uniform vec2 worldSize;
+uniform vec3 sky;
+uniform vec3 glow;
+uniform float glowBloom;
+uniform float time;
+
+void main() {
+    vec2 uv = gl_TexCoord[0].xy;
+    vec4 c = texture2D(tex, uv);
+    if (c.a < 0.5) { gl_FragColor = vec4(0.0); return; }
+    vec2 cell = origin + floor(uv * size);
+    float tag = floor(c.a * 255.0 + 0.5);
+    vec3 e = vec3(0.0);
+    if (tag == 253.0 || tag == 252.0) {
+        float h = fract(sin(dot(cell, vec2(12.9898, 78.233))) * 43758.5453);
+        float spark = pow(max(0.0, sin(time * (1.3 + h * 2.2) + h * 40.0)), 28.0);
+        e = sky * (tag == 253.0 ? spark * 1.6 + 0.07 : spark * 0.6);
+    }
+    if (tag != 254.0) {
+        float g = texture2D(meta, (cell + 0.5) / worldSize).g;
+        e += glow * g * g * glowBloom;
+    }
+    gl_FragColor = vec4(e, 1.0);
 }
 )";
 
@@ -84,6 +121,7 @@ constexpr double GLOW[3] = {0.45, 0.31, 0.14};   // warm amber chamber glow
 constexpr double GLOW_EMIT = 0.22;     // ... which also lights the air in the chamber
 constexpr double LEAK_EMIT = 0.10;     // daylight in the air of the tunnels
 constexpr double ENTITY_MIN = 0.85;    // ants, brood and creatures stay readable
+constexpr double GLOW_BLOOM = 0.5;     // G3: the chamber light in the emissive image
 
 // The light of the hour (keys at the sky's hours): a multiplier and an added glow (0..255).
 // Daytime is exactly 1 / 0, so noon looks as it always did.
@@ -114,8 +152,9 @@ bool Lighting::init() {
     std::ostringstream errs;
     std::streambuf* old = sf::err().rdbuf(errs.rdbuf());
     ok_ = shader_.loadFromMemory(kShader, sf::Shader::Type::Fragment);
+    emitOk_ = ok_ && emit_.loadFromMemory(kEmissive, sf::Shader::Type::Fragment);
     sf::err().rdbuf(old);
-    if (ok_) log::info("lighting: shader ready");
+    if (ok_) log::info("lighting: shader ready{}", emitOk_ ? "" : " (no emissive shader: no bloom)");
     else log::info("lighting: shader failed, using the CPU night tint: {}", errs.str());
     return ok_;
 }
@@ -198,6 +237,21 @@ const sf::Shader* Lighting::prepare(const WorldView& view, const LightMap& map, 
     shader_.setUniform("leakEmit", float(LEAK_EMIT));
     shader_.setUniform("entityMin", float(ENTITY_MIN));
     return &shader_;
+}
+
+const sf::Shader* Lighting::prepareEmissive(const WorldView& view, const LightMap& map, const World& world, const LightParams& p,
+                                            double time) {
+    if (!emitOk_ || view.vw <= 0 || !map.ok()) return nullptr;
+    emit_.setUniform("tex", sf::Shader::CurrentTexture);
+    emit_.setUniform("meta", map.texture());
+    emit_.setUniform("size", sf::Glsl::Vec2(float(view.vw), float(view.vh)));
+    emit_.setUniform("origin", sf::Glsl::Vec2(float(view.x0), float(view.y0)));
+    emit_.setUniform("worldSize", sf::Glsl::Vec2(float(world.W), float(world.H)));
+    emit_.setUniform("sky", p.sky);
+    emit_.setUniform("glow", sf::Glsl::Vec3(float(GLOW[0]), float(GLOW[1]), float(GLOW[2])));
+    emit_.setUniform("glowBloom", float(GLOW_BLOOM));
+    emit_.setUniform("time", float(std::fmod(time, 3600.0)));
+    return &emit_;
 }
 
 } // namespace ant

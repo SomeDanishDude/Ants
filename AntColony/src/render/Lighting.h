@@ -5,6 +5,8 @@
 //  G2 underground: the light falls with depth and in enclosed tunnels; daylight leaks in through
 //     the openings and the queen's chamber and nurseries glow warm (render/LightMap); ants, brood
 //     and creatures keep a minimum brightness.
+//  G3 a second shader draws the world into the bloom's emissive image (render/Bloom): glints on
+//     water and wet ground, the warm chamber light, and black for everything that hides a glow.
 // Where shaders are unavailable (or --no-shaders) the web version's CPU night tint is used instead
 // (WorldView), so the game still looks as before.
 #include "render/Sfml.h"
@@ -41,10 +43,15 @@ public:
     // The shader with its uniforms set for drawing `view` (the sprite binds the world texture);
     // null if it can't be used (then draw without it).
     const sf::Shader* prepare(const WorldView& view, const LightMap& map, const World& world, const LightParams& p);
+    // G3: the shader that draws the world into the bloom's emissive image (glints, chamber light;
+    // everything else black). `time` in seconds drives the twinkling.
+    bool emissiveOk() const { return emitOk_; }
+    const sf::Shader* prepareEmissive(const WorldView& view, const LightMap& map, const World& world, const LightParams& p,
+                                      double time);
 
 private:
-    sf::Shader shader_;
-    bool ok_ = false;
+    sf::Shader shader_, emit_;
+    bool ok_ = false, emitOk_ = false;
 };
 
 } // namespace ant

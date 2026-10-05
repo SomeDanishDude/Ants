@@ -28,6 +28,7 @@
 //      --scale S                     UI scale (default 1; the game uses the monitor DPI)
 //   --lightning                     with --shot: lightning strikes at the camera just before the picture
 //   --no-shaders                    draw without the lighting shader (the fallback used when shaders fail)
+//   --no-bloom                      draw without the glow (bloom) only
 //   --dev                           dev keys in Release builds (always on in Debug builds)
 #include <array>
 #include <cstdint>
@@ -53,7 +54,7 @@ struct CommandLine {
     int roles = 0;   // 0 pips, 1 tint, 2 off
     std::optional<std::string> load, tab, tool;
     bool hud = false, menu = false, select = false;
-    bool lightning = false, noShaders = false;
+    bool lightning = false, noShaders = false, noBloom = false;
     double scale = 1;
     std::vector<std::string> errors;
 

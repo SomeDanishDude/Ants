@@ -19,7 +19,7 @@ void WeatherFx::preFrame(const Weather& w) {
 }
 
 void WeatherFx::draw(sf::RenderTarget& t, const Camera& cam, const WorldView& view, const World& world,
-                     const Weather& w, double realDt, double light, Effects& effects, double flashOverlay) {
+                     const Weather& w, double realDt, double light, Effects& effects, double flashOverlay, bool bloom) {
     const double z = cam.zoom, left = cam.left(), top = cam.top();
     auto sx = [&](double wx) { return float((wx - left) * z); };
     auto sy = [&](double wy) { return float((wy - top) * z); };
@@ -63,14 +63,15 @@ void WeatherFx::draw(sf::RenderTarget& t, const Camera& cam, const WorldView& vi
     }
     precip_ = keep.size() > 6000 ? std::vector<Drop>(keep.end() - 6000, keep.end()) : std::move(keep);
 
-    // lightning: a soft blue halo of wider strokes under the bright core (bloom replaces this in G3)
+    // lightning: a soft blue halo of wider strokes under the bright core (or the bloom's glow)
     if (w.lightning) {
         const Lightning& L = *w.lightning;
         if (L.t > 12) { flash_ = 1; flashX_ = L.x; }
         std::vector<sf::Vector2f> pts;
         for (const auto& p : L.path) pts.push_back({sx(p[0]), sy(p[1])});
         const float core = float(std::max(2.0, z * 0.8));
-        for (int k = 3; k >= 1; k--) batch_.polyline(pts, core + 6.f * k, draw::rgba8(200, 210, 255, 0.9 * 0.12));
+        if (!bloom)
+            for (int k = 3; k >= 1; k--) batch_.polyline(pts, core + 6.f * k, draw::rgba8(200, 210, 255, 0.9 * 0.12));
         batch_.polyline(pts, core, draw::rgba8(255, 255, 230, 0.95));
     }
     if (flash_ > 0.01) {
@@ -85,6 +86,16 @@ void WeatherFx::draw(sf::RenderTarget& t, const Camera& cam, const WorldView& vi
         batch_.rectV(0, y0, cw, h * 0.6f, draw::rgba8(225, 230, 235, 0), draw::rgba8(225, 230, 235, a1));
         batch_.rectV(0, y0 + h * 0.6f, cw, h * 0.4f, draw::rgba8(225, 230, 235, a1), draw::rgba8(225, 230, 235, a2));
     }
+    batch_.draw(t);
+}
+
+void WeatherFx::drawEmissive(sf::RenderTarget& t, const Camera& cam, const Weather& w) {
+    if (!w.lightning) return;
+    const double z = cam.zoom, left = cam.left(), top = cam.top();
+    std::vector<sf::Vector2f> pts;
+    for (const auto& p : w.lightning->path) pts.push_back({float((p[0] - left) * z), float((p[1] - top) * z)});
+    batch_.clear();
+    batch_.polyline(pts, float(std::max(6.0, z * 2)), draw::rgba8(230, 236, 255, 1));   // wide: the image is small
     batch_.draw(t);
 }
 

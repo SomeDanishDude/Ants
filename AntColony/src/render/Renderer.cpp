@@ -15,6 +15,10 @@
 
 namespace ant {
 
+namespace {
+constexpr double BLOOM = 0.9;   // G3: strength of the glow added onto the scene
+} // namespace
+
 Renderer::Renderer() { icons_.build(); }
 
 void Renderer::attach(const Sim& sim, double focusX) {
@@ -40,7 +44,7 @@ void Renderer::resize(unsigned w, unsigned h) {
 }
 
 const char* RenderProfile::name(int k) {
-    static const char* NAMES[] = {"sky", "clouds", "backdrop", "build", "entities", "tint+upload", "draw", "weather+fx", "overlays", "markers", "ui", "lightmap"};
+    static const char* NAMES[] = {"sky", "clouds", "backdrop", "build", "entities", "tint+upload", "draw", "weather+fx", "overlays", "markers", "ui", "lightmap", "bloom"};
     return NAMES[k];
 }
 
@@ -70,6 +74,7 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     if (!lightingTried_ && shaders) {
         lightingTried_ = true;
         lighting_.init();
+        bloom_.init();
     }
     bool lit = shaders && lighting_.ok();
     if (lit) {
@@ -79,6 +84,7 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     lap(11);
     weatherFx_.preFrame(weather);
     const LightParams lp = lit ? Lighting::compute(hour, daylight, weather, weatherFx_.flash(), weatherFx_.flashX()) : LightParams{};
+    const bool bloomOn = bloom && lit && lighting_.emissiveOk() && bloom_.ok();   // G3
 
     const SkyColors sky = skyAt(hour);
     const Rgb grey = shadeRgb({128, 138, 150}, 0.25 + 0.75 * daylight);
@@ -107,6 +113,7 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     lap(2);
 
     // the pixel world (tinted on the CPU without shaders)
+    view.tagGlints = bloomOn;
     view.begin(world, sim.plants->flora, cam, sim.time.tick);
     lap(3);
     view.entityMask = lit ? 0xfeffffffu : 0xffffffffu;
@@ -119,13 +126,32 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
     if (lit) shader = lighting_.prepare(view, lightMap_, world, lp);
     view.draw(t, cam, shader);
     lap(6);
-    weatherFx_.draw(t, cam, view, world, weather, in.realDt, light, effects, lit ? 0.5 : 1);
+    weatherFx_.draw(t, cam, view, world, weather, in.realDt, light, effects, lit ? 0.5 : 1, bloomOn);
     effects.draw(t, cam);
     t.display();
+    lap(7);
+
+    // G3: what shines (with what hides it drawn black), blurred and added onto the scene, below
+    // the overlays and the UI
+    bool bloomed = false;
+    if (bloomOn && bloom_.begin(t.getSize().x, t.getSize().y)) {
+        sf::RenderTexture& e = bloom_.emissive();
+        if (horizon > 0) {
+            sky_.drawSunMoon(e, hour, horizon, z, cloud, true);
+            clouds_.draw(e, cam, weather.clouds, cloud, daylight, horizon, sf::Color::Black);
+            backdrop_.draw(e, cam, world.W, sf::Color::Black);
+        }
+        view.draw(e, cam, lighting_.prepareEmissive(view, lightMap_, world, lp, in.realTime));
+        weatherFx_.drawEmissive(e, cam, weather);
+        effects.drawEmissive(e, cam);
+        overlays_.drawEmissive(e, cam, view, sim.colony.get(), in.realTime, uiScale);
+        bloomed = true;
+    }
 
     sf::Sprite s(t.getTexture());
     out.draw(s);
-    lap(7);
+    if (bloomed) bloom_.apply(out, float(BLOOM));
+    lap(12);
     overlays_.draw(out, cam, view, sim.colony.get(), sim.creatures.get(), in.realTime, uiScale, fonts_);
     lap(8);
     markers.draw(out, cam, icons_, fonts_, uiScale);

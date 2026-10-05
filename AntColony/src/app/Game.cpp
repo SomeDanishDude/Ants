@@ -49,6 +49,7 @@ Game::Game(const CommandLine& cl) : cl_(cl) {
     log::info("fonts: {}", fonts_.describe());
     renderer_.setFonts(&fonts_);
     renderer_.shaders = !cl_.noShaders;
+    renderer_.bloom = !cl_.noBloom;
     painter_ = std::make_unique<ui::Painter>(fonts_, renderer_.icons());
     ctx_ = std::make_unique<ui::Context>(*painter_);
     screens_ = std::make_unique<ui::GameUi>(*this, *ctx_);
