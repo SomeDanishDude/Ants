@@ -114,6 +114,7 @@ TEST(colony, behaviour_matches_web_bands) {
         o.biome = "meadow";
         o.randState = run.rand;
         o.fastState = std::array<uint32_t, 4>{run.rand[3], run.rand[2], run.rand[1], run.rand[0]};
+        o.events = false;   // the web runs had events and creatures switched off
         Sim sim(o);
         test::note(std::format("{} [{},{},{},{}]", run.seed, run.rand[0], run.rand[1], run.rand[2], run.rand[3]));
         for (int d = 0; d < 3; d++) {
@@ -141,6 +142,7 @@ TEST(colony, founding_queen_digs_alone) {
     o.start = "founding";
     o.randState = std::array<uint32_t, 4>{3, 1, 4, 1};
     o.fastState = std::array<uint32_t, 4>{5, 9, 2, 6};
+    o.events = false;   // as in the web reference run
     Sim sim(o);
     Colony& col = *sim.colony;
     CHECK(col.queen != nullptr);

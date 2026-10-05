@@ -1,55 +1,56 @@
 #pragma once
 // Frame composition (port of render.js frame()). Pass structure:
-//   1. scene RenderTexture: sky gradient, stars, sun/moon, clouds, parallax backdrop, pixel world,
-//      weather and effects        <- the G1-G4 lighting/bloom shaders hook in here
-//   2. the scene is drawn to the output target, then overlays / markers / UI on top.
+//   1. scene RenderTexture: sky gradient, stars, sun/moon, clouds, parallax backdrop, pixel world
+//      (terrain, flora, brood, ants, creatures), weather and effects
+//                                  <- the G1-G4 lighting/bloom shaders hook in here
+//   2. the scene is drawn to the output target, then overlays (crown, creature tags), event
+//      markers and the UI on top.
 #include <functional>
 #include <string>
 #include <vector>
 
+#include "render/AntSprites.h"
 #include "render/Backdrop.h"
 #include "render/Camera.h"
 #include "render/Clouds.h"
 #include "render/Effects.h"
 #include "render/EntityDraw.h"
+#include "render/IconAtlas.h"
+#include "render/Markers.h"
 #include "render/Overlays.h"
 #include "render/Sky.h"
 #include "render/WeatherFx.h"
 #include "render/WorldView.h"
-#include "sim/Time.h"
 
 namespace ant {
 
-class World;
-class Weather;
-class Colony;
-struct Species;
-struct Biome;
+class Sim;
+namespace ui { class Fonts; }
 
-// What the renderer needs from the simulation for one frame.
+// What the renderer needs for one frame.
 struct FrameInputs {
-    const World* world = nullptr;
-    const std::vector<uint32_t>* flora = nullptr;
-    const Biome* biome = nullptr;
-    const Weather* weather = nullptr;
-    const Colony* colony = nullptr;
-    Time time;
-    double realTime = 0;                             // seconds since start (star twinkle)
-    double realDt = 0;                               // seconds since the previous frame
+    const Sim* sim = nullptr;
+    double realTime = 0;   // seconds since start (twinkle, crown bob)
+    double realDt = 0;     // seconds since the previous frame
 };
 
 class Renderer {
 public:
-    // New world: builds the seeded art (clouds, backdrop shapes, stars) and frames the camera.
-    void attach(const std::string& seed, const World& world, const Biome& biome, const Species& species, double focusX);
+    Renderer();
+    // New world: builds the seeded art (clouds, backdrop shapes, stars, sprites) and frames the camera.
+    void attach(const Sim& sim, double focusX);
+    void setFonts(const ui::Fonts* fonts) { fonts_ = fonts; }
     void resize(unsigned w, unsigned h);
     void frame(sf::RenderTarget& out, const FrameInputs& in);
+    const IconAtlas& icons() const { return icons_; }
 
     Camera cam;
     WorldView view;
     Effects effects;
+    Markers markers;
     RoleView roleView = RoleView::Pips;
-    std::function<void(sf::RenderTarget&, const Camera&)> ui;   // M5: markers, HUD, panel
+    double uiScale = 1.0;                                       // M5: from the monitor DPI
+    std::function<void(sf::RenderTarget&, const Camera&)> ui;   // M5: HUD, panel
 
 private:
     Sky sky_;
@@ -57,7 +58,9 @@ private:
     Backdrop backdrop_;
     WeatherFx weatherFx_;
     Overlays overlays_;
-    AntSprites sprites_;
+    IconAtlas icons_;
+    AntSprites sprites_, raiderSprites_;
+    const ui::Fonts* fonts_ = nullptr;
     sf::RenderTexture scene_;
     bool sceneOk_ = false;
 };

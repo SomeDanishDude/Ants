@@ -23,6 +23,9 @@ class Weather;
 class Physics;
 class Nav;
 class Colony;
+class Events;
+class Creatures;
+class StoryKeeper;
 struct Biome;
 struct Species;
 
@@ -35,10 +38,8 @@ struct SimOptions {
     std::optional<int> startSeason;
     std::string start = "young";             // colony start: "young" (queen + workers + brood) or "founding"
     bool colony = true;                      // false: world + nest plan only (how the web golden harness ran some stages)
+    bool events = true;                      // false: no Events subsystem at all (tests comparing with web runs that had it off)
 };
-
-// M4: replaced by the Events subsystem (random events); these are the fields others read.
-struct EventsState { double mastDays = 0, droughtDays = 0, tempShift = 0; };
 
 class Sim {
 public:
@@ -60,10 +61,12 @@ public:
     Time time;
     std::unique_ptr<Weather> weather;
     std::unique_ptr<Physics> physics;
-    std::optional<EventsState> events;
+    std::unique_ptr<Events> events;
     std::unique_ptr<Nest> nest;
     std::unique_ptr<Nav> nav;
     std::unique_ptr<Colony> colony;
+    std::unique_ptr<Creatures> creatures;
+    std::unique_ptr<StoryKeeper> storyKeeper;
     std::vector<ChronicleEntry> chronicle;
     bool chronicleReady = false;            // story events are dropped while constructing (like the JS)
     int speedCap = 64;

@@ -35,6 +35,7 @@ public:
     void line(float x0, float y0, float x1, float y1, float width, sf::Color col);   // butt caps
     void polyline(const std::vector<sf::Vector2f>& pts, float width, sf::Color col);  // joints filled
     void quadCurve(sf::Vector2f p0, sf::Vector2f ctrl, sf::Vector2f p1, float width, sf::Color col);
+    void roundRect(float x, float y, float w, float h, float r, sf::Color col);
 
 private:
     static int segmentsFor(float r);

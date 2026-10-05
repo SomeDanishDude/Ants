@@ -92,6 +92,24 @@ void Batch::polyline(const std::vector<sf::Vector2f>& pts, float width, sf::Colo
         for (size_t k = 1; k + 1 < pts.size(); k++) circle(pts[k].x, pts[k].y, width * 0.5f, col);
 }
 
+void Batch::roundRect(float x, float y, float w, float h, float r, sf::Color col) {
+    r = std::min({r, w / 2, h / 2});
+    if (r <= 0.5f) { rect(x, y, w, h, col); return; }
+    rect(x + r, y, w - 2 * r, h, col);
+    rect(x, y + r, r, h - 2 * r, col);
+    rect(x + w - r, y + r, r, h - 2 * r, col);
+    const int n = 8;
+    const float PI = std::numbers::pi_v<float>;
+    const sf::Vector2f centers[4] = {{x + r, y + r}, {x + w - r, y + r}, {x + w - r, y + h - r}, {x + r, y + h - r}};
+    const float start[4] = {PI, PI * 1.5f, 0, PI * 0.5f};
+    for (int k = 0; k < 4; k++) {
+        for (int s = 0; s < n; s++) {
+            const float a0 = start[k] + PI * 0.5f * s / n, a1 = start[k] + PI * 0.5f * (s + 1) / n;
+            tri(centers[k], {centers[k].x + r * std::cos(a0), centers[k].y + r * std::sin(a0)}, {centers[k].x + r * std::cos(a1), centers[k].y + r * std::sin(a1)}, col);
+        }
+    }
+}
+
 void Batch::quadCurve(sf::Vector2f p0, sf::Vector2f c, sf::Vector2f p1, float width, sf::Color col) {
     std::vector<sf::Vector2f> pts;
     const int n = 16;

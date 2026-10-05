@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "core/JsMath.h"
 #include "render/Camera.h"
 #include "render/Sfml.h"
 
@@ -27,6 +28,8 @@ public:
         x -= x0; y -= y0;
         if (x >= 0 && y >= 0 && x < vw && y < vh) buf[size_t(y) * vw + x] = c;
     }
+    // like the web version's plot(): fractional coordinates are truncated toward zero (x | 0)
+    void plotf(double x, double y, uint32_t c) { plot(js::toInt32(x), js::toInt32(y), c); }
     bool inView(double x, double y, double pad = 4) const {
         return x >= x0 - pad && y >= y0 - pad && x < x0 + vw + pad && y < y0 + vh + pad;
     }

@@ -6,11 +6,14 @@
 
 #include "core/JsMath.h"
 #include "sim/Colony.h"
+#include "sim/Creatures.h"
 #include "sim/Data.h"
+#include "sim/Events.h"
 #include "sim/Nav.h"
 #include "sim/Nest.h"
 #include "sim/Physics.h"
 #include "sim/Plants.h"
+#include "sim/Story.h"
 #include "sim/Weather.h"
 #include "sim/World.h"
 
@@ -56,20 +59,20 @@ Sim::Sim(const SimOptions& opts) {
     weather->state = rng.pick(startWeather);
     weather->next = weather->pickNext(rand);
     physics = std::make_unique<Physics>(*this);
-    events = EventsState{};                 // M4: the Events subsystem
+    if (opts.events) events = std::make_unique<Events>(*this);
     nest = std::make_unique<Nest>(*this);
     Rng nestRng = rng.fork("nest");
     nest->foundColony(nestRng);
     if (opts.colony) {
         nav = std::make_unique<Nav>(*this);
         colony = std::make_unique<Colony>(*this, opts.start);
-        // M4: creatures
+        creatures = std::make_unique<Creatures>(*this);
         nav->computeAll();   // (the web version also computes once before the colony exists; no side effects)
     }
-    // M4: story keeper
     chronicleReady = true;
+    if (colony) storyKeeper = std::make_unique<StoryKeeper>(*this);
     speedCap = 64;
-    plants->update(rand, time.season(), weather->droughtDays, events->mastDays, 0);
+    plants->update(rand, time.season(), weather->droughtDays, events ? events->mastDays : 0, 0);
 }
 
 Sim::~Sim() = default;
@@ -84,10 +87,11 @@ void Sim::tick() {
     if (t % 30 == 0) nest->update();
     if (nav) nav->tick();
     if (colony) colony->update();
-    // M4: creatures.update(), storyKeeper.update() at t % 30 == 15
-    if (t % 30 == 0) plants->update(rand, time.season(), weather->droughtDays, events->mastDays, 30.0 / DAY_TICKS);
+    if (creatures) creatures->update();
+    if (storyKeeper && t % 30 == 15) storyKeeper->update();
+    if (t % 30 == 0) plants->update(rand, time.season(), weather->droughtDays, events ? events->mastDays : 0, 30.0 / DAY_TICKS);
     if (plants->drawnSeason != time.season() || (plants->dirty && t % 120 == 0)) plants->render(time.season());
-    // M4: events.update()
+    if (events) events->update();
     // pheromone evaporation (sliced)
     if ((t & 7) == 0) decayPheromone(t >> 3);
     // spring thaw raises the water table a little

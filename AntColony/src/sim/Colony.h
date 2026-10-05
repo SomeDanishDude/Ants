@@ -57,6 +57,8 @@ public:
     void killBrood(Brood& b, const std::string& cause);
     Brood* broodById(int id);
     Brood* broodAtCell(int cell);
+    void unplaceBrood(Brood& b);           // take it off its floor cell (snatched / eaten)
+    Ant* antById(int id);
     // death
     void kill(Ant& a, const std::string& cause);
     void lightningAt(int x, int y);

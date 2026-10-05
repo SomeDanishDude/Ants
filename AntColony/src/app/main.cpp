@@ -15,6 +15,7 @@
 #include "app/CommandLine.h"
 #include "app/Game.h"
 #include "platform/Log.h"
+#include "render/IconAtlas.h"
 #include "platform/Paths.h"
 #include "render/Sfml.h"
 #include "ui/Fonts.h"
@@ -146,6 +147,14 @@ int main(int argc, char** argv) {
         const ant::CommandLine cl = ant::CommandLine::parse(args);
         for (const auto& e : cl.errors) ant::log::info("command line: {}", e);
         if (cl.smoke) return runSmoke(utf8Path(*cl.smoke));
+        if (cl.iconSheet) {
+            ant::ui::Fonts fonts;
+            fonts.load();
+            ant::IconAtlas atlas;
+            const bool ok = atlas.build() && atlas.saveSheet(utf8Path(*cl.iconSheet), &fonts.sans(), 4);
+            ant::log::info("icon sheet {} -> {}", *cl.iconSheet, ok ? "ok" : "FAILED");
+            return ok ? 0 : 2;
+        }
         ant::Game game(cl);
         const int rc = cl.shot ? game.shot() : game.run();
         flushSfmlErrors();

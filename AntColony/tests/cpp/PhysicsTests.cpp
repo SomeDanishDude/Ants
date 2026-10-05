@@ -112,6 +112,7 @@ TEST(physics, deluge_floods_then_drains) {
         o.randState = std::array<uint32_t, 4>{1, 2, 3, 4};
         o.fastState = std::array<uint32_t, 4>{11 + run, 22, 33, 44};
         o.colony = false;   // the web reference runs had no ants either
+        o.events = false;   // ... and no random events
         Sim sim(o);
         sim.nest->excavateAll();
         const int before = waterInNest(sim);

@@ -6,6 +6,7 @@
 
 #include "core/JsMath.h"
 #include "core/Rng.h"
+#include "sim/Creatures.h"
 #include "sim/Data.h"
 #include "sim/Nav.h"
 #include "sim/Nest.h"
@@ -172,6 +173,15 @@ Brood* Colony::broodAtCell(int cell) {
     return it == broodAt_.end() ? nullptr : it->second;
 }
 
+void Colony::unplaceBrood(Brood& b) {
+    if (broodAtCell(b.cell) == &b) broodAt_.erase(b.cell);
+}
+
+Ant* Colony::antById(int id) {
+    for (auto& a : ants) if (a->id == id) return a.get();
+    return nullptr;
+}
+
 // ---- Brood placement -----------------------------------------------------------------------
 
 void Colony::placeBrood(Brood& b, int nx, int ny, const Chamber* chamber) {
@@ -231,7 +241,7 @@ void Colony::kill(Ant& a, const std::string& cause) {
     if (a.caste == Caste::Worker || a.caste == Caste::Soldier) workers_--;
     stats.died++;
     stats.causes[cause]++;
-    // M4: storyKeeper.death(a, cause)
+    if (sim.storyKeeper) sim.storyKeeper->death(a, cause);
     World& w = world;
     const int W = w.W;
     if (a.carry == Carry::BROOD && a.carryRef) {
@@ -397,7 +407,7 @@ void Colony::slowUpdate(double dt) {
         while (eggAcc >= 1) {
             eggAcc -= 1;
             Brood& b = newBrood(Stage::EGG, chooseCaste());
-            // M4: storyKeeper.eggs++
+            if (sim.storyKeeper) sim.storyKeeper->eggs++;
             const Chamber* qc = nest.chamberAt(q->x, q->y);
             placeBrood(b, q->x, q->y, qc);
         }
@@ -551,7 +561,24 @@ void Colony::eclose(Brood& b) {
     a.callow = 1;
     stats.born++;
     if (b.caste == Caste::Princess || b.caste == Caste::Male) a.task = Task::Rest;
-    // M4: first-time hatch stories (storyKeeper.firsts)
+    // a few first-time moments worth telling
+    if (StoryKeeper* sk = sim.storyKeeper.get()) {
+        const std::string key = casteKey(b.caste);
+        if (!sk->firsts.count(key)) {
+            sk->firsts.insert(key);
+            const char* txt = b.caste == Caste::Worker ? "The first new worker has hatched! Pale and soft, she starts by nursing."
+                              : b.caste == Caste::Soldier ? "The first big-headed soldier has hatched."
+                              : b.caste == Caste::Princess ? "A winged princess has emerged from her cocoon."
+                              : b.caste == Caste::Male ? "The first winged male has emerged."
+                                                       : nullptr;
+            if (txt) {
+                StoryOpts o;
+                o.kind = StoryKind::Good; o.x = a.x; o.y = a.y;
+                o.icon = b.caste == Caste::Soldier ? "shield" : b.caste == Caste::Worker ? "hatch" : "wings";
+                storyEvent(sim, txt, o);
+            }
+        }
+    }
 }
 
 void Colony::scanTrash() {
@@ -617,7 +644,7 @@ void Colony::allocate() {
         else if (a->caste == Caste::Soldier) soldiers.push_back(a.get());
     }
     const int pop = int(workerList.size());
-    const int threats = 0;   // M4: creatures.threatCount()
+    const int threats = sim.creatures ? sim.creatures->threatCount() : 0;
     const Priority& pr = priority;
     double nurseN = !brood.empty() ? js::clamp(brood.size() * 0.16 + pickupWork.size() * 0.08 + 1, 1, pop * 0.4) : std::min(1, pop);
     double digN = !nest.frontier.empty() ? js::clamp(nest.frontier.size() * 0.35, 2, pop * 0.4) : 0;

@@ -6,6 +6,7 @@
 #include "core/JsMath.h"
 #include "sim/Materials.h"
 #include "sim/Sim.h"
+#include "sim/Story.h"
 #include "sim/Weather.h"
 #include "sim/World.h"
 
@@ -343,7 +344,7 @@ void Physics::collapse(int i, uint8_t m) {
     w.wakeI(i); w.version++;
     collapses++;
     recentCollapses++;
-    // M4: storyKeeper.caveIn(i)
+    if (sim.storyKeeper) sim.storyKeeper->caveIn(i);
 }
 
 } // namespace ant

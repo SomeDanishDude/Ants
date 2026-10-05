@@ -4,20 +4,29 @@
 
 #include "core/JsMath.h"
 #include "gfx/ProcArt.h"
+#include "sim/Colony.h"
+#include "sim/Creatures.h"
 #include "sim/Data.h"
+#include "sim/Plants.h"
+#include "sim/Sim.h"
 #include "sim/Weather.h"
 #include "sim/World.h"
 
 namespace ant {
 
-void Renderer::attach(const std::string& seed, const World& world, const Biome& biome, const Species& species, double focusX) {
-    sprites_ = buildAntSprites(species);
-    RenderArt art = makeRenderArt(seed, world.W, world.surfBase, biome.backdrop.style);
+Renderer::Renderer() { icons_.build(); }
+
+void Renderer::attach(const Sim& sim, double focusX) {
+    const World& world = *sim.world;
+    RenderArt art = makeRenderArt(sim.seed, world.W, world.surfBase, sim.biome->backdrop.style);
     clouds_.build(art.clouds);
     backdrop_.setShapes(std::move(art.backdrop));
     sky_.setStars(std::move(art.stars));
+    sprites_ = buildAntSprites(*sim.species);
+    raiderSprites_ = buildAntSprites(raiderSpecies(sim.seed, sim.speciesKey));
     weatherFx_.clear();
     effects.clear();
+    markers.clear();
     cam.setWorld(world.W, world.H);
     cam.frameStart(focusX, world.surfBase);
 }
@@ -29,15 +38,16 @@ void Renderer::resize(unsigned w, unsigned h) {
 }
 
 void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
-    if (!in.world || !in.flora || !in.biome || !in.weather) return;
+    if (!in.sim) return;
+    const Sim& sim = *in.sim;
     if (!sceneOk_ || scene_.getSize() != out.getSize()) resize(out.getSize().x, out.getSize().y);
     if (!sceneOk_) return;
-    const World& world = *in.world;
+    const World& world = *sim.world;
+    const Weather& weather = *sim.weather;
     cam.clamp();
     const double z = cam.zoom;
-    const double hour = in.time.hour();
-    const double daylight = in.time.daylight();
-    const Weather& weather = *in.weather;
+    const double hour = sim.time.hour();
+    const double daylight = sim.time.daylight();
     const double cloud = weather.cloud;
     const SkyColors sky = skyAt(hour);
     const Rgb grey = shadeRgb({128, 138, 150}, 0.25 + 0.75 * daylight);
@@ -58,13 +68,14 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
         sky_.drawSunMoon(t, hour, horizon, z, cloud);
         clouds_.draw(t, cam, weather.clouds, cloud, daylight, horizon);
         const std::array<int, 3> bot = {js::toInt32(skyBot[0]), js::toInt32(skyBot[1]), js::toInt32(skyBot[2])};
-        backdrop_.update(world, *in.biome, in.time.season(), bot, light);
+        backdrop_.update(world, *sim.biome, sim.time.season(), bot, light);
         backdrop_.draw(t, cam, world.W);
     }
 
     // the pixel world
-    view.begin(world, *in.flora, cam, in.time.tick);
-    if (in.colony) drawColony(view, *in.colony, sprites_, roleView, z, view.lut());
+    view.begin(world, sim.plants->flora, cam, sim.time.tick);
+    if (sim.colony) drawColony(view, *sim.colony, sprites_, roleView, z, view.lut());
+    if (sim.creatures) drawCreatures(view, *sim.creatures, raiderSprites_, z, view.lut());
     view.end(world, daylight, cloud);
     view.draw(t, cam);
     weatherFx_.draw(t, cam, view, world, weather, in.realDt, light, effects);
@@ -73,7 +84,8 @@ void Renderer::frame(sf::RenderTarget& out, const FrameInputs& in) {
 
     sf::Sprite s(t.getTexture());
     out.draw(s);
-    overlays_.draw(out, cam, view, in.colony, in.realTime, 1.0);   // M5: UI scale from the monitor DPI
+    overlays_.draw(out, cam, view, sim.colony.get(), sim.creatures.get(), in.realTime, uiScale, fonts_);
+    markers.draw(out, cam, icons_, fonts_, uiScale);
     if (ui) ui(out, cam);
 }
 

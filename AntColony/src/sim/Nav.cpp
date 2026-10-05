@@ -4,7 +4,9 @@
 #include <cmath>
 
 #include "core/Rng.h"
+#include "core/JsMath.h"
 #include "sim/Colony.h"
+#include "sim/Creatures.h"
 #include "sim/Sim.h"
 
 namespace ant {
@@ -97,7 +99,16 @@ std::vector<int> Nav::sources(int f) const {
             if (col) out = col->trashWork;
             break;
         case F::THREAT:
-            // M4: cells around every threatening creature
+            if (sim.creatures) {
+                for (const Creature& c : sim.creatures->list) {
+                    if (!c.alive || !c.threat) continue;
+                    for (int dy = -3; dy <= 3; dy++)
+                        for (int dx = -3; dx <= 3; dx++) {
+                            const int x = js::toInt32(c.x) + dx, y = js::toInt32(c.y) + dy;
+                            if (w.inb(x, y)) out.push_back(y * W + x);
+                        }
+                }
+            }
             break;
         case F::PICKUP:
             if (col) out = col->pickupWork;

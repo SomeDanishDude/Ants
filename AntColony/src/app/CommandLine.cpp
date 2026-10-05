@@ -21,10 +21,13 @@ CommandLine CommandLine::parse(const std::vector<std::string>& args) {
         if (a == "--dev") cl.dev = true;
         else if (a == "--smoke") { if (auto v = value(i)) cl.smoke = *v; }
         else if (a == "--shot") { if (auto v = value(i)) cl.shot = *v; }
+        else if (a == "--icon-sheet") { if (auto v = value(i)) cl.iconSheet = *v; }
         else if (a == "--seed") { if (auto v = value(i)) cl.seed = *v; }
         else if (a == "--biome") { if (auto v = value(i)) cl.biome = *v; }
         else if (a == "--tick") { if (auto v = value(i)) cl.tick = std::stoll(*v); }
         else if (a == "--weather") { if (auto v = value(i)) cl.weather = *v; }
+        else if (a == "--until") { if (auto v = value(i)) cl.until = *v; }
+        else if (a == "--after") { if (auto v = value(i)) cl.afterTicks = std::max(0, std::stoi(*v)); }
         else if (a == "--run") { if (auto v = value(i)) cl.runTicks = std::max(0, std::stoi(*v)); }
         else if (a == "--roles") {
             if (auto v = value(i)) {

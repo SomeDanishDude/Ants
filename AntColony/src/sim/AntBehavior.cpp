@@ -1,5 +1,5 @@
 // Ant behaviour: movement, survival (drowning, burial, exposure) and the task behaviours
-// (port of ants.js). Creature interactions (hunting worms, fighting intruders) arrive in M4.
+// (port of ants.js).
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -8,6 +8,7 @@
 #include "core/JsMath.h"
 #include "core/Rng.h"
 #include "sim/Colony.h"
+#include "sim/Creatures.h"
 #include "sim/Data.h"
 #include "sim/Nav.h"
 #include "sim/Nest.h"
@@ -375,6 +376,19 @@ int scanFood(const Ant& a, const World& w, int r) {
     return best;
 }
 
+// a worm (or other small live prey) within sight on the surface
+const Creature* huntTarget(const Ant& a, Sim& sim) {
+    if (!sim.creatures || sim.creatures->list.empty()) return nullptr;
+    const Creature* best = nullptr;
+    double bd = 12;
+    for (const Creature& c : sim.creatures->list) {
+        if (!c.alive || c.type != CreatureType::Worm) continue;
+        const double d = std::fabs(c.x - a.x) + std::fabs(c.y - a.y);
+        if (d < bd) { bd = d; best = &c; }
+    }
+    return best;
+}
+
 void stepToward(Ant& a, int tx, int ty, const World& w, Rng& rng) {
     const int W = w.W, i = idx(w, a);
     int pick = -1;
@@ -486,7 +500,19 @@ void forage(Ant& a, Colony& col, Sim& sim, bool scout) {
         const int f = scanFood(a, w, scout ? 7 : 6);
         if (f >= 0) { a.target = f; a.tBest = 1e9; a.tSteps = 0; return; }
     }
-    // M4: live prey (earthworms on the surface get swarmed and killed)
+    // live prey: earthworms on the surface get swarmed and killed
+    if (const Creature* prey = huntTarget(a, sim)) {
+        if (std::fabs(prey->x - a.x) + std::fabs(prey->y - a.y) <= 2) {
+            // biting (damage is applied by the prey's own update); face it and wiggle
+            const int s = jsSign(prey->x - a.x);
+            if (s) a.hx = s;
+            a.dir = a.hx > 0 ? 0 : 8;
+            if ((sim.time.tick & 3) == 0) a.frame ^= 1;
+            return;
+        }
+        if (a.canStep) stepToward(a, int(js::round(prey->x)), int(js::round(prey->y)), w, rng);
+        return;
+    }
     if (!a.canStep) return;
     const Entrance* e = nearestEntrance(a, sim);
     const int ex = e ? e->x : a.x;
@@ -611,7 +637,17 @@ void midden(Ant& a, Colony& col, Sim& sim) {
 
 void defend(Ant& a, Colony& col, Sim& sim) {
     if (a.carry) { handleCarry(a, col, sim); return; }
-    // M4: bite the nearest intruder within 3 cells
+    if (Creature* c = sim.creatures ? sim.creatures->nearest(a.x, a.y, 3) : nullptr) {
+        const double dmg = (a.caste == Caste::Soldier ? 0.11 : 0.03) * sim.species->strength * (0.6 + sim.species->aggression * 0.6);
+        c->hp -= dmg;
+        c->antDmg += dmg;
+        const int s = jsSign(c->x - a.x);
+        if (s) a.hx = s;
+        a.hy = 0;
+        a.dir = a.hx > 0 ? 0 : 8;
+        if ((sim.time.tick & 3) == 0) a.frame ^= 1;
+        return;
+    }
     const R r = goField(a, F::THREAT, sim);
     if (r == R::Unreach) { a.timer++; if (a.timer > 120) { a.task = Task::Rest; a.timer = 0; } }
 }
