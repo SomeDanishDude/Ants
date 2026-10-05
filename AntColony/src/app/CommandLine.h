@@ -15,6 +15,8 @@
 //   --rand a,b,c,d                  fixed runtime randomness (tests / comparing with the web version)
 //   --roles pips|tint|off            how ant roles are shown (same as the R key)
 //   --icon-sheet out.png            save every pixel icon as a labelled sheet (for review), then exit
+//   --bench-render N                with --shot: render N frames (sim at 1x, UI as requested) and log frame times
+//      --sample                      ...and log where the frame time goes (functions / source lines)
 //   --load FILE                     open a .antsave (native or web) instead of a new world
 //   --data DIR                      keep settings, saves and logs in DIR instead of %APPDATA%\AntColony
 //   UI in screenshots (with --shot):
@@ -36,6 +38,8 @@ namespace ant {
 struct CommandLine {
     bool dev = false;
     std::optional<std::string> smoke, shot, iconSheet;
+    int benchRender = 0;   // with --shot: time this many frames (the log gets ms per frame) instead of saving a picture
+    bool sample = false;   // with --bench-render: also log a sampling profile of the frames
     int shotW = 1920, shotH = 1080;
     std::optional<std::array<double, 3>> cam;
     std::string seed, biome;

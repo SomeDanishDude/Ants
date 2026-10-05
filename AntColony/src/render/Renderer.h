@@ -5,6 +5,7 @@
 //                                  <- the G1-G4 lighting/bloom shaders hook in here
 //   2. the scene is drawn to the output target, then overlays (crown, creature tags), event
 //      markers and the UI on top.
+#include <array>
 #include <functional>
 #include <string>
 #include <vector>
@@ -26,6 +27,14 @@ namespace ant {
 
 class Sim;
 namespace ui { class Fonts; }
+
+// Time per stage of Renderer::frame (CPU side; attach to Renderer::profile in benchmarks).
+struct RenderProfile {
+    static constexpr int N = 11;
+    std::array<double, N> ms{};
+    int frames = 0;
+    static const char* name(int k);
+};
 
 // What the renderer needs for one frame.
 struct FrameInputs {
@@ -51,6 +60,7 @@ public:
     RoleView roleView = RoleView::Pips;
     double uiScale = 1.0;                                       // M5: from the monitor DPI
     std::function<void(sf::RenderTarget&, const Camera&)> ui;   // M5: HUD, panel
+    RenderProfile* profile = nullptr;                          // benchmarks only
 
 private:
     Sky sky_;

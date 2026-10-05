@@ -537,7 +537,7 @@ void Colony::slowUpdate(double dt) {
     if (pop > stats.peak) stats.peak = pop;
     if (!dead && pop == 0 && brood.empty()) {
         dead = true;
-        banner(sim, "THE COLONY HAS PERISHED", "Start a new world from the menu (Panel -> Game).", StoryKind::Bad);
+        banner(sim, "THE COLONY HAS PERISHED", "Start a new world from the menu (Esc or Panel → Game).", StoryKind::Bad);
         StoryOpts o;
         o.kind = StoryKind::Bad; o.icon = "grave"; o.major = true;
         storyEvent(sim, "The colony has perished after " + std::to_string(sim.dayNumber()) + " days.", o);

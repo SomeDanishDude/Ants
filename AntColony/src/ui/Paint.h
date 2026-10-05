@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <unordered_map>
 #include <vector>
 
 #include "render/Draw2D.h"
@@ -33,7 +34,7 @@ class DrawList {
 public:
     void clear();
     draw::Batch& shapes();
-    void text(sf::Text t);
+    void text(const sf::Text* t, sf::Vector2f pos);   // a cached text (Painter) drawn at pos
     sf::VertexArray& icons();                              // quads using the icon atlas texture
     sf::VertexArray& textured(const sf::Texture* tex);     // quads using another texture
     void pushClip(const sf::FloatRect& deviceRect);
@@ -45,7 +46,7 @@ private:
     struct Cmd { K kind; size_t index; };
     std::vector<Cmd> cmds_;
     std::vector<draw::Batch> batches_;
-    std::vector<sf::Text> texts_;
+    std::vector<std::pair<const sf::Text*, sf::Vector2f>> texts_;
     std::vector<sf::VertexArray> verts_;
     std::vector<const sf::Texture*> vertTex_;
     std::vector<sf::FloatRect> clips_;
@@ -64,7 +65,7 @@ class Painter {
 public:
     Painter(const Fonts& fonts, const IconAtlas& icons);
 
-    void begin(float scale) { s_ = scale; alpha = 1; }
+    void begin(float scale);
     void target(DrawList& dl) { dl_ = &dl; }
     DrawList& list() { return *dl_; }
     float scale() const { return s_; }
@@ -115,6 +116,14 @@ private:
     DrawList* dl_ = nullptr;
     float s_ = 1;
     std::map<std::pair<int, int>, std::pair<std::unique_ptr<sf::Texture>, int>> shadows_;
+    // Laid-out texts reused across frames (glyph and kerning lookups are the costly part); the
+    // key holds face, size, spacing, colour and the string. Entries unused for a while are dropped.
+    struct CachedText { std::unique_ptr<sf::Text> text; float width = 0; uint32_t used = 0; };
+    const CachedText& cached(const TextStyle& st, std::string_view utf8, sf::Color color);
+    mutable std::unordered_map<std::string, CachedText> texts_;
+    mutable std::unordered_map<std::string, float> widths_;   // device px, by face/size/spacing/string
+    uint32_t frame_ = 0;
+    mutable std::string key_;                          // scratch
 };
 
 // Rich text: a tiny markup for the web version's innerHTML strings.

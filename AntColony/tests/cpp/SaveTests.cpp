@@ -188,3 +188,16 @@ TEST(import, local_user_saves) {
             if (e.path().extension() == ".antsave") { checkWebImport(e.path()); n++; }
     if (!n) test::note("no local saves in tests/fixtures/local (skipped)");
 }
+
+// Behaviour fingerprint: the complete state of a fixed world after 3000 ticks. Optimisations must
+// leave it unchanged (a deliberate behaviour change updates the expected value).
+TEST(save, behaviour_fingerprint) {
+    auto sim = makeSim("FINGERPRINT", 7);
+    run(*sim, 3000);
+    const io::Snapshot s = io::snapshot(*sim);
+    uint64_t h = 1469598103934665603ull;
+    for (char c : s.json) { h ^= uint8_t(c); h *= 1099511628211ull; }
+    for (uint8_t c : s.bin) { h ^= c; h *= 1099511628211ull; }
+    test::note(std::format("fingerprint {:016x} ({} ants, day {})", h, sim->colony->population(), sim->dayNumber()));
+    CHECK_EQ(std::format("{:016x}", h), std::string("f2acba73e2da81cb"));
+}

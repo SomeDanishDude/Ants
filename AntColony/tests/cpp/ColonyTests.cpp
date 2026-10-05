@@ -160,23 +160,47 @@ TEST(colony, founding_queen_digs_alone) {
     checkInvariants(sim, "founding");
 }
 
-TEST(bench, colony_32x) {
+// A mid-size colony for the benchmarks: 300 extra workers of mixed ages in the royal chamber,
+// run for 1800 ticks so the tasks spread out.
+static std::unique_ptr<Sim> benchColony() {
     SimOptions o;
     o.seed = "BENCH-1";
     o.biome = "meadow";
     o.randState = std::array<uint32_t, 4>{7, 7, 7, 7};
     o.fastState = std::array<uint32_t, 4>{8, 8, 8, 8};
-    Sim sim(o);
-    Colony& col = *sim.colony;
-    // a mid-size colony: 300 extra workers of mixed ages in the royal chamber
+    auto sim = std::make_unique<Sim>(o);
+    Colony& col = *sim->colony;
     Rng rng(std::array<uint32_t, 4>{1, 1, 2, 3});
-    const auto qs = sim.nest->ofType(ChamberType::Queen);
+    const auto qs = sim->nest->ofType(ChamberType::Queen);
     for (int k = 0; k < 300; k++) {
         const auto p = col.floorSpot(*qs[0], rng);
         Ant& a = col.addAnt(Caste::Worker, p[0], p[1]);
         a.age = rng.range(0, 20);
     }
-    for (int k = 0; k < 1800; k++) { sim.tick(); sim.outbox.clear(); }   // let tasks spread out
+    for (int k = 0; k < 1800; k++) { sim->tick(); sim->outbox.clear(); }
+    return sim;
+}
+
+// Where a tick's time goes (informational; no gate).
+TEST(bench, profile) {
+    auto simp = benchColony();
+    Sim& sim = *simp;
+    TickProfile prof;
+    sim.profile = &prof;
+    for (int k = 0; k < 6000; k++) { sim.tick(); sim.outbox.clear(); }
+    sim.profile = nullptr;
+    double total = 0;
+    for (double v : prof.ns) total += v;
+    std::string s = std::format("{} ants, {:.1f} us/tick:", sim.colony->population(), total / prof.ticks / 1000);
+    for (int k = 0; k < int(prof.ns.size()); k++)
+        s += std::format(" {} {:.1f}us ({:.0f}%)", TickProfile::name(k), prof.ns[size_t(k)] / prof.ticks / 1000, prof.ns[size_t(k)] / total * 100);
+    test::note(s);
+}
+
+TEST(bench, colony_32x) {
+    auto simp = benchColony();
+    Sim& sim = *simp;
+    Colony& col = *sim.colony;
     const auto t0 = std::chrono::steady_clock::now();
     const int n = 6000;
     for (int k = 0; k < n; k++) { sim.tick(); sim.outbox.clear(); }

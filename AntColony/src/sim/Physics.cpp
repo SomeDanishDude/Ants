@@ -35,7 +35,7 @@ Physics::Physics(Sim& s) : sim(s), world(*s.world), run_(size_t(world.CW) * worl
 
 double Physics::rnd() { return sim.fast.next(); }
 
-void Physics::step() {
+void Physics::stepCells() {
     World& w = world;
     const int W = w.W, H = w.H, CW = w.CW, CH = w.CH;
     auto& chunk = w.chunk;
@@ -78,7 +78,6 @@ void Physics::step() {
             }
         }
     }
-    moisturePass();
 }
 
 void Physics::move(int i, int j) {
@@ -210,7 +209,13 @@ void Physics::moisturePass() {
     const auto& fieldCap = MP.fieldCap; const auto& solidT = MP.solid;
     World& w = world;
     const int W = w.W, H = w.H;
-    auto& mat = w.mat; auto& sub = w.sub; auto& moist = w.moist; const auto& bg = w.bg;
+    // raw pointers: byte stores may alias anything, so through the Grid objects every store would
+    // force their data pointers to be reloaded
+    uint8_t* const mat = w.mat.data();
+    uint8_t* const sub = w.sub.data();
+    uint8_t* const moist = w.moist.data();
+    const uint8_t* const bg = w.bg.data();
+    const uint8_t* const flags = w.flags.data();
     const int phase = int(tickN % MOIST_DIV);
     const Weather& weather = *sim.weather;
     const double evapS = weather.evapSoil();
@@ -224,12 +229,19 @@ void Physics::moisturePass() {
     for (int y = yStart + ((phase - yStart % MOIST_DIV + MOIST_DIV) % MOIST_DIV); y < H - 1; y += MOIST_DIV) {
         const int row = y * W;
         const bool belowWT = y >= wt;
+        // Neighbouring cells exchange moisture, so each cell reads values the previous one just
+        // wrote. Those are handed over in registers instead of being re-read from memory, which
+        // keeps the CPU from waiting on the store before every cell. (-1 = not known.)
+        int carryHere = -1;   // moist[i] as the previous cell left it
+        int carryLeft = -1;   // moist[i - 1] as the previous cell wrote it
         for (int x = 1; x < W - 1; x++) {
             const int i = row + x;
             const uint8_t m = mat[i];
+            const int here = carryHere, left = carryLeft;
+            carryHere = carryLeft = -1;
             if (m == M::AIR) continue;
             if (moistHold[m]) {
-                int mo = moist[i];
+                int mo = here >= 0 ? here : moist[i];
                 const int b = i + W;
                 const uint8_t mb = mat[b];
                 if (belowWT) {
@@ -261,15 +273,20 @@ void Physics::moisturePass() {
                     const int j = i + sd;
                     const uint8_t mj = mat[j];
                     if (moistHold[mj]) {
-                        const int diff = mo - moist[j];
+                        const int mjv = sd < 0 && left >= 0 ? left : moist[j];
+                        int nv = mjv;
+                        const int diff = mo - mjv;
                         if (diff > 6) {
                             const int t = std::max(1, js::toInt32(diff * std::min(pm, double(perm[mj])) * 0.5));
-                            moist[j] = uint8_t(moist[j] + t); mo -= t;
-                        } else if (diff < -40 && moist[j] > 150) {
+                            nv = uint8_t(mjv + t); mo -= t;
+                            moist[j] = uint8_t(nv);
+                        } else if (diff < -40 && mjv > 150) {
                             // capillary wicking from a wetter neighbour
                             const int t = std::max(1, js::toInt32(-diff * 0.05));
-                            moist[j] = uint8_t(moist[j] - t); mo += t;
+                            nv = uint8_t(mjv - t); mo += t;
+                            moist[j] = uint8_t(nv);
                         }
+                        if (sd > 0) carryHere = nv;
                     } else if (mj == M::AIR && bg[j] == 1 && mo > 236 && rnd() < pm * 0.08) {
                         mat[j] = M::WATER; sub[j] = 0; mo -= 50; w.wakeI(j); w.version++;
                     }
@@ -282,6 +299,7 @@ void Physics::moisturePass() {
                     if (mo < 0) mo = 0;
                 }
                 moist[i] = uint8_t(mo);
+                carryLeft = uint8_t(mo);
 
                 // cave-ins: unsupported soil, made weak by drought or saturation
                 if (soilT[m] && (mb == M::AIR || mb == M::WATER)) {
@@ -289,7 +307,7 @@ void Physics::moisturePass() {
                     p *= mo < 30 ? 1.0 : mo < 170 ? 0.15 : mo < 215 ? 1.2 : mo < 240 ? 10 : 60;
                     const int span = 1 + (solidT[mat[b - 1]] ? 0 : 1) + (solidT[mat[b + 1]] ? 0 : 1);
                     p *= span == 1 ? 0.35 : span == 2 ? 0.8 : 1.3;
-                    if (w.flags[i] & Flag::REINF) p *= 0.35;
+                    if (flags[i] & Flag::REINF) p *= 0.35;
                     if (rnd() < p) collapse(i, m);
                 } else if (soilT[m] && ((mat[i - 1] == M::AIR && bg[i - 1]) || (mat[i + 1] == M::AIR && bg[i + 1]))) {
                     // wall slump into an open side

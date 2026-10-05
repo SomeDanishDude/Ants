@@ -23,6 +23,8 @@ CommandLine CommandLine::parse(const std::vector<std::string>& args) {
         else if (a == "--shot") { if (auto v = value(i)) cl.shot = *v; }
         else if (a == "--icon-sheet") { if (auto v = value(i)) cl.iconSheet = *v; }
         else if (a == "--data") { (void)value(i); }   // handled in main() before logging starts
+        else if (a == "--sample") cl.sample = true;
+        else if (a == "--bench-render") { if (auto v = value(i)) cl.benchRender = std::max(1, std::stoi(*v)); }
         else if (a == "--load") { if (auto v = value(i)) cl.load = *v; }
         else if (a == "--tab") { if (auto v = value(i)) cl.tab = *v; }
         else if (a == "--tool") { if (auto v = value(i)) cl.tool = *v; }

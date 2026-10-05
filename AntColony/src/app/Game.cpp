@@ -7,7 +7,11 @@
 #include <filesystem>
 #include <format>
 
+#include <windows.h>
+#include <GL/gl.h>
+
 #include "core/JsMath.h"
+#include "core/Sampler.h"
 #include "io/SaveContainer.h"
 #include "platform/FileDialog.h"
 #include "platform/Log.h"
@@ -735,6 +739,44 @@ int Game::shot() {
         for (const auto& a : sim_->colony->ants)
             if (a->alive && a->caste == Caste::Worker) { selection_ = {Selection::Kind::Ant, a->id}; break; }
     renderer_.view.show.plan = screens_->planView() || cl_.showPlan;
+    if (cl_.benchRender > 0) {
+        // frame times: one sim tick per frame (1x), UI built and drawn, GPU finished each frame
+        std::vector<double> ms;
+        double simMs = 0, uiMs = 0;
+        RenderProfile prof;
+        Sampler sampler;
+        for (int f = 0; f < cl_.benchRender + 30; f++) {
+            const auto t0 = std::chrono::steady_clock::now();
+            sim_->tick();
+            drainOutbox();
+            const auto t1 = std::chrono::steady_clock::now();
+            rt.clear();
+            if (withUi) buildUi(1.f / 60, 5.0 + f / 60.0);
+            else { ctx_->beginFrame(float(cl_.scale), float(cl_.shotW), float(cl_.shotH), f / 60.0, 1.f / 60); ctx_->endFrame(); }
+            const auto tUi = std::chrono::steady_clock::now();
+            renderer_.profile = f < 30 ? nullptr : &prof;
+            renderer_.frame(rt, inputs(f / 60.0, 1.0 / 60));
+            renderer_.profile = nullptr;
+            rt.display();
+            glFinish();
+            const auto t2 = std::chrono::steady_clock::now();
+            if (f < 30) continue;   // warm-up (glyph caches, textures)
+            if (f == 30 && cl_.sample) sampler.start();
+            ms.push_back(std::chrono::duration<double, std::milli>(t2 - t1).count());
+            simMs += std::chrono::duration<double, std::milli>(t1 - t0).count();
+            uiMs += std::chrono::duration<double, std::milli>(tUi - t1).count();
+        }
+        if (cl_.sample) { sampler.stop(); for (const auto& l : sampler.report(25, 40)) log::info("sample {}", l); }
+        std::sort(ms.begin(), ms.end());
+        double sum = 0;
+        for (double v : ms) sum += v;
+        log::info("bench-render {}x{} ui={} frames {}: render avg {:.2f} ms, median {:.2f}, p95 {:.2f}, max {:.2f} | sim tick avg {:.3f} ms",
+                  cl_.shotW, cl_.shotH, withUi, ms.size(), sum / ms.size(), ms[ms.size() / 2], ms[ms.size() * 95 / 100], ms.back(), simMs / ms.size());
+        std::string stages = std::format("  ui build {:.2f}", uiMs / ms.size());
+        for (int k = 0; k < RenderProfile::N; k++) stages += std::format(" | {} {:.2f}", RenderProfile::name(k), prof.ms[size_t(k)] / std::max(1, prof.frames));
+        log::info("bench-render stages (ms/frame):{}", stages);
+        return 0;
+    }
     // Let falling rain/snow fill the view first (drops spawn at the top and need ~100 frames to land).
     const int warmup = sim_->weather->rain > 0.02 ? 150 : 40;   // (markers fade in over ~35 frames)
     for (int f = 0; f <= warmup; f++) {

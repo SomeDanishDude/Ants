@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
     const auto t0 = std::chrono::steady_clock::now();
     for (auto& c : test::registry()) {
         if (!groups.empty() && !groups.count(c.group) && !groups.count(c.group + "." + c.name)) continue;
+        if (groups.empty() && c.group[0] == '_') continue;   // "_groups" (tools like the sampler) run only when named
         std::printf("[%s] %s\n", c.group.c_str(), c.name.c_str());
         std::fflush(stdout);
         test::g_caseFails = 0;

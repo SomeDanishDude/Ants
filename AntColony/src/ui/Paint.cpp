@@ -33,8 +33,8 @@ draw::Batch& DrawList::shapes() {
     return batches_[usedBatches_++];
 }
 
-void DrawList::text(sf::Text t) {
-    texts_.push_back(std::move(t));
+void DrawList::text(const sf::Text* t, sf::Vector2f pos) {
+    texts_.push_back({t, pos});
     cmds_.push_back({K::Text, texts_.size() - 1});
 }
 
@@ -75,7 +75,12 @@ void DrawList::render(sf::RenderTarget& t, const sf::Texture& iconTexture) const
     for (const Cmd& c : cmds_) {
         switch (c.kind) {
             case K::Shapes: batches_[c.index].draw(t); break;
-            case K::Text: t.draw(texts_[c.index]); break;
+            case K::Text: {
+                sf::RenderStates st;
+                st.transform.translate(texts_[c.index].second);
+                t.draw(*texts_[c.index].first, st);
+                break;
+            }
             case K::Icons: {
                 sf::RenderStates st;
                 st.texture = &iconTexture;
@@ -313,42 +318,83 @@ float measure(const sf::Font& f, unsigned size, float extraPx, const std::u32str
 
 } // namespace
 
+void Painter::begin(float scale) {
+    if (scale != s_) { texts_.clear(); widths_.clear(); }
+    s_ = scale;
+    alpha = 1;
+    // drop texts that haven't been drawn for a few seconds (the previous frame's lists are done)
+    if (++frame_ % 120 == 0) std::erase_if(texts_, [&](const auto& kv) { return frame_ - kv.second.used > 300; });
+    if (widths_.size() > 20000) widths_.clear();
+}
+
+namespace {
+// face / pixel size / letter spacing as a key prefix
+void keyPrefix(std::string& k, Face face, unsigned p, float extra) {
+    k.clear();
+    k += char(face);
+    k += char(p & 255);
+    k += char(p >> 8);
+    const int ls = int(std::lround(extra * 10));
+    k += char(ls & 255);
+    k += char((ls >> 8) & 255);
+}
+} // namespace
+
+const Painter::CachedText& Painter::cached(const TextStyle& st, std::string_view utf8, sf::Color color) {
+    const unsigned p = pixelSize(st);
+    const float extra = std::round(st.ls * s_ * 10) / 10;
+    keyPrefix(key_, st.face, p, extra);
+    key_ += char(color.r); key_ += char(color.g); key_ += char(color.b); key_ += char(color.a);
+    key_.append(utf8);
+    auto it = texts_.find(key_);
+    if (it == texts_.end()) {
+        const sf::Font& f = fonts_.face(st.face);
+        const std::u32string s = utf32(utf8);
+        CachedText e;
+        e.text = std::make_unique<sf::Text>(f, sf::String(s), p);
+        if (extra != 0) e.text->setLetterSpacing(spacingFactor(f, p, extra));
+        e.text->setFillColor(color);
+        e.width = measure(f, p, extra, s);
+        it = texts_.emplace(key_, std::move(e)).first;
+    }
+    it->second.used = frame_;
+    return it->second;
+}
+
 float Painter::width(const TextStyle& st, std::string_view utf8) const {
     const unsigned p = pixelSize(st);
-    return measure(fonts_.face(st.face), p, std::round(st.ls * s_ * 10) / 10, utf32(utf8)) / s_;
+    const float extra = std::round(st.ls * s_ * 10) / 10;
+    keyPrefix(key_, st.face, p, extra);
+    key_.append(utf8);
+    auto it = widths_.find(key_);
+    if (it == widths_.end()) it = widths_.emplace(key_, measure(fonts_.face(st.face), p, extra, utf32(utf8))).first;
+    return it->second / s_;
 }
 
 float Painter::text(const TextStyle& st, float x, float yTop, std::string_view utf8, float lineH) {
     if (utf8.empty()) return 0;
-    const sf::Font& f = fonts_.face(st.face);
     const unsigned p = pixelSize(st);
     const float A = std::round(fonts_.ascent(st.face) * float(p)), D = std::round(fonts_.descent(st.face) * float(p));
     const float L = lineH > 0 ? px(lineH) : A + D;
     const float baseline = std::round(px(yTop) + std::floor((L - (A + D)) / 2) + A);
-    const std::u32string s = utf32(utf8);
-    const float extra = std::round(st.ls * s_ * 10) / 10;
-    sf::Text t(f, sf::String(s), p);
-    if (extra != 0) t.setLetterSpacing(spacingFactor(f, p, extra));
-    t.setFillColor(fade(st.color));
-    t.setPosition({std::round(px(x)), baseline - float(p)});
-    dl_->text(std::move(t));
-    return measure(f, p, extra, s) / s_;
+    const CachedText& e = cached(st, utf8, fade(st.color));
+    dl_->text(e.text.get(), {std::round(px(x)), baseline - float(p)});
+    return e.width / s_;
 }
 
 void Painter::textVertical(const TextStyle& st, float x, float y, std::string_view utf8) {
-    const sf::Font& f = fonts_.face(st.face);
     const unsigned p = pixelSize(st);
     const float A = std::round(fonts_.ascent(st.face) * float(p));
-    const std::u32string s = utf32(utf8);
-    const float extra = std::round(st.ls * s_ * 10) / 10;
-    const float w = measure(f, p, extra, s);
-    sf::Text t(f, sf::String(s), p);
-    if (extra != 0) t.setLetterSpacing(spacingFactor(f, p, extra));
-    t.setFillColor(fade(st.color));
-    t.setRotation(sf::degrees(-90));
+    // a separate cache entry (marked by the leading tab) carries the rotation
+    const std::string k = "\t" + std::string(utf8);
+    const CachedText& e = cached(st, k, fade(st.color));
+    if (e.text->getRotation() == sf::degrees(0)) {
+        e.text->setString(sf::String(utf32(utf8)));
+        e.text->setRotation(sf::degrees(-90));
+    }
+    const float w = width(st, utf8) * s_;
     // local (u, v) -> screen (v + X - vTop, Y + W - u), with the line box top vTop = size - ascent
-    t.setPosition({std::round(px(x) - (float(p) - A)), std::round(px(y) + w)});
-    dl_->text(std::move(t));
+    dl_->text(e.text.get(), {std::round(px(x) - (float(p) - A)), std::round(px(y) + w)});
 }
 
 std::string Painter::fit(const TextStyle& st, std::string_view utf8, float maxW) const {

@@ -16,7 +16,9 @@ class Physics {
     friend struct io::SaveCodec;
 public:
     explicit Physics(Sim& sim);
-    void step();
+    void step() { stepCells(); moisturePass(); }
+    void stepCells();      // falling grains and flowing water in the woken chunks
+    void moisturePass();   // every 16th soil row: drainage, seepage, evaporation, cave-ins
 
     Sim& sim;
     World& world;
@@ -32,7 +34,6 @@ private:
     bool absorb(int i, int j);
     void water(int i, int x, int y);
     void erodeAround(int x, int y);
-    void moisturePass();
     void collapse(int i, uint8_t m);
     double rnd();
 

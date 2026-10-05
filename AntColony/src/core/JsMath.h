@@ -3,6 +3,7 @@
 // same results as the web prototype (world generation must match bit for bit).
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 
 namespace js {
 
@@ -13,7 +14,13 @@ inline double round(double x) {
 }
 
 // ToInt32: what `x | 0` does in JS (truncate, wrap modulo 2^32; NaN/inf -> 0).
+int32_t toInt32Slow(double x);   // out of range, NaN or infinite (JsMath.cpp)
 inline int32_t toInt32(double x) {
+    // in range, a C++ cast truncates toward zero exactly like JS (NaN fails both tests)
+    if (x > -2147483649.0 && x < 2147483648.0) [[likely]] return static_cast<int32_t>(x);
+    return toInt32Slow(x);
+}
+inline int32_t toInt32SlowImpl(double x) {
     if (!std::isfinite(x)) return 0;
     double t = std::trunc(x);
     if (t >= -2147483648.0 && t <= 2147483647.0) return static_cast<int32_t>(t);

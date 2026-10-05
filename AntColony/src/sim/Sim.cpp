@@ -1,6 +1,7 @@
 #include "sim/Sim.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cctype>
 #include <vector>
 
@@ -79,21 +80,48 @@ Sim::~Sim() = default;
 
 bool Sim::colonyHas(std::string_view upgrade) const { return colony && colony->has(upgrade); }
 
+const char* TickProfile::name(int k) {
+    static const char* N[] = {"weather", "physics", "nest", "nav", "colony", "creatures", "story", "plants", "events", "pheromone", "moisture"};
+    return N[k];
+}
+
 void Sim::tick() {
     const int64_t t = time.tick;
     time.tick++;
+    // optional per-subsystem timing for benchmarks (nothing is timed without a profile)
+    std::chrono::steady_clock::time_point clk;
+    if (profile) clk = std::chrono::steady_clock::now();
+    auto lap = [&](int k) {
+        if (!profile) return;
+        const auto now = std::chrono::steady_clock::now();
+        profile->ns[size_t(k)] += std::chrono::duration<double, std::nano>(now - clk).count();
+        clk = now;
+    };
     weather->update();
-    physics->step();
+    lap(0);
+    physics->stepCells();
+    lap(1);
+    physics->moisturePass();
+    lap(10);
     if (t % 30 == 0) nest->update();
+    lap(2);
     if (nav) nav->tick();
+    lap(3);
     if (colony) colony->update();
+    lap(4);
     if (creatures) creatures->update();
+    lap(5);
     if (storyKeeper && t % 30 == 15) storyKeeper->update();
+    lap(6);
     if (t % 30 == 0) plants->update(rand, time.season(), weather->droughtDays, events ? events->mastDays : 0, 30.0 / DAY_TICKS);
     if (plants->drawnSeason != time.season() || (plants->dirty && t % 120 == 0)) plants->render(time.season());
+    lap(7);
     if (events) events->update();
+    lap(8);
     // pheromone evaporation (sliced)
     if ((t & 7) == 0) decayPheromone(t >> 3);
+    lap(9);
+    if (profile) profile->ticks++;
     // spring thaw raises the water table a little
     if (t % 600 == 0) {
         const int s = time.season(), d = time.dayOfSeason();

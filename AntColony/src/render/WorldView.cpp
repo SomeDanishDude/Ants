@@ -25,9 +25,17 @@ void WorldView::begin(const World& world, const std::vector<uint32_t>& flora, co
     }
     x0 = nx0; y0 = ny0;
     const uint32_t* lut = lut_.data();
-    const auto& mat = world.mat; const auto& sub = world.sub; const auto& moist = world.moist;
-    const auto& shade = world.shade; const auto& bg = world.bg; const auto& flags = world.flags;
-    const auto& pher = world.pher;
+    // raw pointers: through the Grid/vector objects every store into buf would force their data
+    // pointers to be reloaded (the compiler can't rule out aliasing)
+    const uint8_t* const mat = world.mat.data();
+    const uint8_t* const sub = world.sub.data();
+    const uint8_t* const moist = world.moist.data();
+    const uint8_t* const shade = world.shade.data();
+    const uint8_t* const bg = world.bg.data();
+    const uint8_t* const flags = world.flags.data();
+    const float* const pher = world.pher.data();
+    const uint32_t* const floraP = flora.data();
+    uint32_t* const out = buf.data();
     const double base = world.surfBase;
     const int tickShift = int(tick >> 4);
     const bool showPlan = show.plan, showMoist = show.moisture, showPher = show.pher;
@@ -36,18 +44,18 @@ void WorldView::begin(const World& world, const std::vector<uint32_t>& flora, co
     size_t o = 0;
     for (int yy = 0; yy < vh; yy++) {
         const int y = y0 + yy;
-        if (y < 0 || y >= H) { std::fill_n(buf.begin() + ptrdiff_t(o), vw, 0u); o += size_t(vw); continue; }
+        if (y < 0 || y >= H) { std::fill_n(out + o, vw, 0u); o += size_t(vw); continue; }
         const int dl = y <= base ? 0 : std::min(7, int(js::toInt32((y - base) * 9 / (H - base))));
         const ptrdiff_t row = ptrdiff_t(y) * W;
         for (int xx = 0; xx < vw; xx++, o++) {
             const int x = x0 + xx;
-            if (x < 0 || x >= W) { buf[o] = 0; continue; }
+            if (x < 0 || x >= W) { out[o] = 0; continue; }
             const ptrdiff_t i = row + x;
             const uint8_t m = mat[i];
             uint32_t c;
             if (m == M::AIR) {
                 if (bg[i]) c = lut[lutIndex(Vis::TUNNEL, shade[i] >> 6, 0, 0, dl)];
-                else c = flora[size_t(i)];
+                else c = floraP[i];
             } else {
                 const int vis = (m == M::LOOSE || m == M::FOOD) ? visualId(m, sub[i]) : m;
                 int sh = shade[i] >> 6;
@@ -66,7 +74,7 @@ void WorldView::begin(const World& world, const std::vector<uint32_t>& flora, co
             }
             if (showPlan && m == M::AIR && (flags[i] & Flag::PLAN) && bg[i] && ((x + y) & 3) == 0) c = blendU32(c, 0xffffffffu, 0.12);
             if (showPher && pher[i] > 0.02f) c = blendU32(c ? c : 0xff000000u, 0xff40e060u, std::min(0.8, double(pher[i])));
-            buf[o] = c;
+            out[o] = c;
         }
     }
 }
@@ -87,13 +95,27 @@ void WorldView::nightTint(const World& world, double dark) {
         const int x = int(js::clamp(x0 + xx, 0, W - 1));
         return world.surf[size_t(x)] - y0 + off;
     };
+    // pixels wholly above the ground line all get the full `dark`: table it per channel
+    std::array<uint8_t, 256> tr, tg, tb;
+    for (int v = 0; v < 256; v++) {
+        const uint32_t t = tint(uint32_t(v) | (uint32_t(v) << 8) | (uint32_t(v) << 16), dark);
+        tr[size_t(v)] = uint8_t(t); tg[size_t(v)] = uint8_t(t >> 8); tb[size_t(v)] = uint8_t(t >> 16);
+    }
+    uint32_t* const px = buf.data();
     for (int xx = 0; xx < vw; xx++) {
         // boundary under the pixel centre (vertices sit on pixel edges xx and xx+1)
         const double b1 = (edge(xx, 2) + edge(xx + 1, 2)) * 0.5;
         const double b2 = (edge(xx, 7) + edge(xx + 1, 7)) * 0.5;
         const int yEnd = std::min(vh, int(std::ceil(b2)) + 1);
-        for (int yy = 0; yy < yEnd; yy++) {
-            uint32_t& c = buf[size_t(yy) * vw + xx];
+        // rows with yy + 1 <= b1 have full coverage above the line and none in the band
+        const int yFull = std::clamp(int(std::floor(b1)), 0, yEnd);
+        for (int yy = 0; yy < yFull; yy++) {
+            uint32_t& c = px[size_t(yy) * size_t(vw) + size_t(xx)];
+            if (!(c >> 24)) continue;
+            c = (c & 0xff000000u) | (uint32_t(tb[(c >> 16) & 255]) << 16) | (uint32_t(tg[(c >> 8) & 255]) << 8) | tr[c & 255];
+        }
+        for (int yy = yFull; yy < yEnd; yy++) {
+            uint32_t& c = px[size_t(yy) * size_t(vw) + size_t(xx)];
             if (!(c >> 24)) continue;
             const double covTop = js::clamp(b1 - yy, 0, 1);                                   // above the ground line
             const double covBand = js::clamp(std::min(yy + 1.0, b2) - std::max(double(yy), b1), 0, 1); // soft fade band

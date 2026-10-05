@@ -41,6 +41,13 @@ struct SimOptions {
     bool events = true;                      // false: no Events subsystem at all (tests comparing with web runs that had it off)
 };
 
+// Per-subsystem time spent in Sim::tick (attach to Sim::profile in benchmarks).
+struct TickProfile {
+    std::array<double, 11> ns{};
+    int64_t ticks = 0;
+    static const char* name(int k);
+};
+
 class Sim {
 public:
     explicit Sim(const SimOptions& opts = {});
@@ -71,6 +78,7 @@ public:
     bool chronicleReady = false;            // story events are dropped while constructing (like the JS)
     int speedCap = 64;
     std::vector<SimEvent> outbox;           // drained by the presentation every frame
+    TickProfile* profile = nullptr;         // benchmarks only
 
 private:
     void decayPheromone(int64_t k);
