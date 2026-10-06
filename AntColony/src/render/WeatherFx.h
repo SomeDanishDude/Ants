@@ -14,6 +14,7 @@ class World;
 class Weather;
 class WorldView;
 class Effects;
+class Particles;
 
 class WeatherFx {
 public:
@@ -23,9 +24,11 @@ public:
     double flash() const { return flash_; }
     double flashX() const { return flashX_; }
     // `flashOverlay` scales the white full-screen flash (less of it when the world itself is lit);
-    // with `bloom` the bolt gets its glow from the bloom instead of wide halo strokes
+    // with `bloom` the bolt gets its glow from the bloom instead of wide halo strokes; with `particles`
+    // (G4) landing rain throws droplets and the snowflakes come in different sizes
     void draw(sf::RenderTarget& t, const Camera& cam, const WorldView& view, const World& world,
-              const Weather& weather, double realDt, double light, Effects& effects, double flashOverlay = 1, bool bloom = false);
+              const Weather& weather, double realDt, double light, Effects& effects, double flashOverlay = 1, bool bloom = false,
+              Particles* particles = nullptr);
     // G3: the bolt into the bloom's emissive image
     void drawEmissive(sf::RenderTarget& t, const Camera& cam, const Weather& weather);
     void clear() { precip_.clear(); flash_ = 0; }

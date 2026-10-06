@@ -14,6 +14,7 @@ public:
     void update(const World& world, const Nest* nest);
     void reset() { field_.reset(); }   // a new world: rebuild everything on the next update
     const sf::Texture& texture() const { return tex_; }
+    const LightField& field() const { return field_; }
     bool ok() const { return ok_; }
 
 private:

@@ -266,6 +266,7 @@ LightField::Rect LightField::takeDirty() {
 }
 
 bool LightField::update(const World& world, const Nest* nest) {
+    changes_.clear();
     if (fresh_ || world.W != W_ || world.H != H_) {
         rebuildAll(world);
         rebuildLight(nest);

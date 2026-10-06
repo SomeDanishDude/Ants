@@ -35,7 +35,8 @@ Double-click **Ant Colony** on your Desktop, or run `AntColony\dist\AntColony.ex
   the weather: warm sunrises and sunsets, cool moonlight, dark storms, and lightning that lights up the land.
   Underground it grows darker with depth and in narrow tunnels, daylight seeps in through the entrances,
   and the queen's chamber and the nurseries glow warm. The sun, lightning, the queen's crown and glints
-  on wet ground shine with a soft glow (bloom).
+  on wet ground shine with a soft glow (bloom). Water shimmers and reflects the sky; rain splashes, dust
+  puffs up where ants dig or soil caves in, leaves drift down (most in autumn) and lightning throws sparks.
 - **The colony**: the queen lays eggs; eggs become larvae, then pupae, then workers. Young ants nurse, older
   ants dig, the oldest forage. Ants lay pheromone trails, recruit nest-mates to food, carry soil out to build
   mounds, store seeds in granaries, carry the dead to the midden, and rescue brood from flooding chambers.
@@ -118,7 +119,7 @@ The full list is at the top of `AntColony/src/app/CommandLine.h`.
 
 - `AntColony/`: the game (Visual Studio solution, sources in `src/`, tests in `tests/`)
   - `src/core` random numbers, noise, JS-exact maths · `src/sim` the simulation · `src/io` saves
-  - `src/render` world rendering and lighting · `src/ui` HUD, panel and menu · `src/app` game loop, input, settings
+  - `src/render` world rendering, lighting, glow and particles · `src/ui` HUD, panel and menu · `src/app` game loop, input, settings
 - `web-prototype/`: the original browser version (frozen; it still has the old god tools)
 - `tools/`: `serve.ps1` serves the web prototype (for comparisons), `make-icon.ps1` draws the icon;
   `tools/command-line/` has optional build / test / publish / shortcut scripts

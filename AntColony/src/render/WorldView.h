@@ -33,10 +33,11 @@ public:
     // With the lighting shader, entity pixels are tagged with alpha 254 (it draws them opaque and
     // keeps them readable underground); all ones without it.
     uint32_t entityMask = 0xffffffffu;
-    // With bloom, begin() tags cells that glint in the light: water surfaces (alpha 253) and wet
-    // ground open to the sky (252). The shaders draw all tagged pixels opaque.
-    bool tagGlints = false;
-    static constexpr uint32_t GLINT_WATER = 0xfd000000u, GLINT_WET = 0xfc000000u;
+    // With the lighting shader, begin() tags cells for it in the alpha channel: water (251), its
+    // surface (253) and wet ground open to the sky (252, glints in the bloom). The shaders draw all
+    // tagged pixels opaque; without shaders nothing is tagged.
+    bool tags = false;
+    static constexpr uint32_t TAG_WATER = 0xfb000000u, TAG_WET = 0xfc000000u, TAG_SURFACE = 0xfd000000u;
     // like the web version's plot(): fractional coordinates are truncated toward zero (x | 0)
     void plotf(double x, double y, uint32_t c) { plot(js::toInt32(x), js::toInt32(y), c); }
     bool inView(double x, double y, double pad = 4) const {

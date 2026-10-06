@@ -15,7 +15,8 @@
 //   --rand a,b,c,d                  fixed runtime randomness (tests / comparing with the web version)
 //   --roles pips|tint|off            how ant roles are shown (same as the R key)
 //   --icon-sheet out.png            save every pixel icon as a labelled sheet (for review), then exit
-//   --bench-render N                with --shot: render N frames (sim at 1x, UI as requested) and log frame times
+//   --bench-render N                with --shot: render N frames (sim at 1x, UI as requested) and log frame times;
+//                                   the picture is the last frame
 //      --sample                      ...and log where the frame time goes (functions / source lines)
 //   --load FILE                     open a .antsave (native or web) instead of a new world
 //   --data DIR                      keep settings, saves and logs in DIR instead of %APPDATA%\AntColony

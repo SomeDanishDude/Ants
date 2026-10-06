@@ -23,6 +23,7 @@
 #include "render/Lighting.h"
 #include "render/Markers.h"
 #include "render/Overlays.h"
+#include "render/Particles.h"
 #include "render/Sky.h"
 #include "render/WeatherFx.h"
 #include "render/WorldView.h"
@@ -56,6 +57,7 @@ public:
     void resize(unsigned w, unsigned h);
     void frame(sf::RenderTarget& out, const FrameInputs& in);
     const IconAtlas& icons() const { return icons_; }
+    size_t particleCount() const { return particles_.count(); }
 
     Camera cam;
     WorldView view;
@@ -82,6 +84,9 @@ private:
     Lighting lighting_;
     LightMap lightMap_;
     Bloom bloom_;
+    Particles particles_;
+    bool boltSeen_ = false;
+    void particleSources(const Sim& sim, double dt);
     bool lightingTried_ = false;
 };
 

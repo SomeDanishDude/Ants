@@ -742,7 +742,7 @@ int Game::shot() {
         for (const auto& a : sim_->colony->ants)
             if (a->alive && a->caste == Caste::Worker) { selection_ = {Selection::Kind::Ant, a->id}; break; }
     renderer_.view.show.plan = screens_->planView() || cl_.showPlan;
-    if (cl_.lightning) {
+    if (cl_.lightning && cl_.benchRender <= 0) {   // (with --bench-render: when the timed frames start)
         sim_->weather->strike(std::clamp(int(renderer_.cam.x), 0, sim_->world->W - 1));
         drainOutbox();
     }
@@ -754,6 +754,7 @@ int Game::shot() {
         Sampler sampler;
         for (int f = 0; f < cl_.benchRender + 30; f++) {
             const auto t0 = std::chrono::steady_clock::now();
+            if (f == 30 && cl_.lightning) sim_->weather->strike(std::clamp(int(renderer_.cam.x), 0, sim_->world->W - 1));
             sim_->tick();
             drainOutbox();
             const auto t1 = std::chrono::steady_clock::now();
@@ -781,8 +782,10 @@ int Game::shot() {
                   cl_.shotW, cl_.shotH, withUi, ms.size(), sum / ms.size(), ms[ms.size() / 2], ms[ms.size() * 95 / 100], ms.back(), simMs / ms.size());
         std::string stages = std::format("  ui build {:.2f}", uiMs / ms.size());
         for (int k = 0; k < RenderProfile::N; k++) stages += std::format(" | {} {:.2f}", RenderProfile::name(k), prof.ms[size_t(k)] / std::max(1, prof.frames));
-        log::info("bench-render stages (ms/frame):{}", stages);
-        return 0;
+        log::info("bench-render stages (ms/frame):{} || particles {}", stages, renderer_.particleCount());
+        // the picture is the last timed frame (the sim ran under it: digging dust, falling leaves ...)
+        const bool saved = savePng(rt, utf8Path(*cl_.shot));
+        return saved ? 0 : 2;
     }
     // Let falling rain/snow fill the view first (drops spawn at the top and need ~100 frames to land).
     const int warmup = sim_->weather->rain > 0.02 ? 150 : 40;   // (markers fade in over ~35 frames)

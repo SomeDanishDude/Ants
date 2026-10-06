@@ -32,10 +32,14 @@ public:
         bool empty() const { return x1 < x0; }
     };
     Rect takeDirty();                 // the area changed since the last call
+    // The cells that changed class in the last update (G4 uses them for digging dust), with their
+    // previous class: 0 solid, 1 open dug space, 2 open air; classAt() gives the new one.
+    struct Change { int i; uint8_t was; };
+    const std::vector<Change>& changes() const { return changes_; }
+    uint8_t classAt(int i) const { return state_[size_t(i)]; }
 
 private:
     struct Source { int i; int d; };       // seed cell and starting distance
-    struct Change { int i; uint8_t was; };
     void rebuildAll(const World& world);
     bool classify(const World& world, int part, int parts);   // true if a cell changed class
     void updateOcclusion();

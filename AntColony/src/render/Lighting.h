@@ -7,6 +7,7 @@
 //     and creatures keep a minimum brightness.
 //  G3 a second shader draws the world into the bloom's emissive image (render/Bloom): glints on
 //     water and wet ground, the warm chamber light, and black for everything that hides a glow.
+//  G4 water shimmers, darkens with depth and reflects the sky where it is open to it.
 // Where shaders are unavailable (or --no-shaders) the web version's CPU night tint is used instead
 // (WorldView), so the game still looks as before.
 #include "render/Sfml.h"
@@ -31,6 +32,7 @@ struct LightParams {
     sf::Color clouds = sf::Color::White;
     double skyDim = 1;              // storms darken the sky gradient and the backdrop's light too
     sf::Glsl::Vec3 sky{1, 1, 1};    // G2: the outdoor light, as it leaks in through the openings
+    sf::Glsl::Vec3 skyColor{0.7f, 0.8f, 0.9f};   // G4: the sky at the horizon, which open water reflects
 };
 
 class Lighting {
@@ -42,7 +44,10 @@ public:
     static LightParams compute(double hour, double daylight, const Weather& weather, double flash, double flashX);
     // The shader with its uniforms set for drawing `view` (the sprite binds the world texture);
     // null if it can't be used (then draw without it).
-    const sf::Shader* prepare(const WorldView& view, const LightMap& map, const World& world, const LightParams& p);
+    // `time` in seconds moves the water.
+    const sf::Shader* prepare(const WorldView& view, const LightMap& map, const World& world, const LightParams& p, double time);
+    // The underground ambient light at a depth below the ground line (what the shader uses; for particles).
+    static double underground(double depthCells);
     // G3: the shader that draws the world into the bloom's emissive image (glints, chamber light;
     // everything else black). `time` in seconds drives the twinkling.
     bool emissiveOk() const { return emitOk_; }

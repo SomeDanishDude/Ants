@@ -23,7 +23,9 @@ namespace {
 // tint's coverage: full above ground line + 2, a 0.35 band down to + 7, nothing below. Outdoors
 // (G1) the light of the hour applies; underground (G2) the ambient light falls with depth and
 // in enclosed tunnels, and the LightMap adds daylight from the openings and the chambers' glow.
-// Tagged pixels (alpha 252-254, see WorldView) are drawn opaque; entity pixels (254) are never darker
+// Water (G4) shimmers with slow moving bands of light, gets a little darker with depth, and where
+// it is open to the sky its top reflects the sky.
+// Tagged pixels (alpha 251-254, see WorldView) are drawn opaque; entity pixels (254) are never darker
 // than `entityMin`.
 const char* kShader = R"(#version 120
 uniform sampler2D tex;
@@ -47,6 +49,8 @@ uniform vec3 glow;
 uniform float glowEmit;
 uniform float leakEmit;
 uniform float entityMin;
+uniform vec3 skyColor;
+uniform float time;
 
 void main() {
     vec2 uv = gl_TexCoord[0].xy;
@@ -61,19 +65,33 @@ void main() {
     float tag = floor(c.a * 255.0 + 0.5);
     bool entity = tag == 254.0;
     vec3 rgb = c.rgb;
+    vec4 m = texture2D(meta, (origin + p + 0.5) / worldSize);
+
+    if (tag == 251.0 || tag == 253.0) {
+        // depth below the surface: the water cells straight above (up to 6)
+        float d = 0.0;
+        for (int k = 1; k <= 6; k++) {
+            float ta = floor(texture2D(tex, uv - vec2(0.0, float(k) / size.y)).a * 255.0 + 0.5);
+            if (ta != 251.0 && ta != 253.0) break;
+            d += 1.0;
+        }
+        vec2 cell = origin + p;
+        float wave = sin(cell.x * 0.31 + time * 1.6) * sin(cell.y * 0.47 - time * 1.1 + cell.x * 0.13);
+        rgb *= (1.0 + 0.08 * wave) * (1.0 - 0.035 * d);
+        rgb = mix(rgb, skyColor, max(e, m.r) * 0.28 * exp(-d * 0.6));
+    }
 
     float luma = dot(rgb, vec3(0.299, 0.587, 0.114));
     vec3 lit = mix(vec3(luma), rgb, sat) * mult + lift;
     float dx = (p.x + 0.5 - flashX) * flashInvR;
     lit += flash * (0.25 + 0.75 * exp(-dx * dx)) * (0.35 + 0.65 * luma);
 
-    vec4 m = texture2D(meta, (origin + p + 0.5) / worldSize);
     float depth = 1.0 - exp(-max(p.y - b1, 0.0) / depthScale);
     vec3 L = vec3(mix(1.0, deep, depth) * (1.0 - occlusion * m.b)) + m.r * leak * sky + m.g * glow;
     if (entity) L = max(L, vec3(entityMin));
     vec3 under = rgb * min(L, vec3(1.3)) + m.g * glow * glowEmit + m.r * leak * sky * leakEmit;
 
-    gl_FragColor = vec4(mix(under, lit, e), tag >= 252.0 ? 1.0 : c.a) * gl_Color;
+    gl_FragColor = vec4(mix(under, lit, e), tag >= 251.0 ? 1.0 : c.a) * gl_Color;
 }
 )";
 
@@ -213,7 +231,7 @@ LightParams Lighting::compute(double hour, double daylight, const Weather& w, do
     return p;
 }
 
-const sf::Shader* Lighting::prepare(const WorldView& view, const LightMap& map, const World& world, const LightParams& p) {
+const sf::Shader* Lighting::prepare(const WorldView& view, const LightMap& map, const World& world, const LightParams& p, double time) {
     if (!ok_ || view.vw <= 0 || !map.ok()) return nullptr;
     shader_.setUniform("tex", sf::Shader::CurrentTexture);
     shader_.setUniform("ground", view.groundTexture());
@@ -236,6 +254,8 @@ const sf::Shader* Lighting::prepare(const WorldView& view, const LightMap& map, 
     shader_.setUniform("glowEmit", float(GLOW_EMIT));
     shader_.setUniform("leakEmit", float(LEAK_EMIT));
     shader_.setUniform("entityMin", float(ENTITY_MIN));
+    shader_.setUniform("skyColor", p.skyColor);
+    shader_.setUniform("time", float(std::fmod(time, 3600.0)));
     return &shader_;
 }
 
@@ -252,6 +272,10 @@ const sf::Shader* Lighting::prepareEmissive(const WorldView& view, const LightMa
     emit_.setUniform("glowBloom", float(GLOW_BLOOM));
     emit_.setUniform("time", float(std::fmod(time, 3600.0)));
     return &emit_;
+}
+
+double Lighting::underground(double depthCells) {
+    return DEEP + (1 - DEEP) * std::exp(-std::max(0.0, depthCells) / DEPTH_SCALE);
 }
 
 } // namespace ant
