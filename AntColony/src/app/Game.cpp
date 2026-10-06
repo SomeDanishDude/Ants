@@ -48,6 +48,8 @@ Game::Game(const CommandLine& cl) : cl_(cl) {
     if (!fonts_.load()) log::info("no usable system font");
     log::info("fonts: {}", fonts_.describe());
     renderer_.setFonts(&fonts_);
+    renderer_.shaders = !cl_.noShaders;
+    renderer_.bloom = !cl_.noBloom;
     painter_ = std::make_unique<ui::Painter>(fonts_, renderer_.icons());
     ctx_ = std::make_unique<ui::Context>(*painter_);
     screens_ = std::make_unique<ui::GameUi>(*this, *ctx_);
@@ -402,11 +404,12 @@ void Game::worldKeyCode(const sf::Event::KeyPressed& k) {
         return;
     }
     if (!cl_.dev) return;
-    // dev: scrub the clock by an hour, force the next weather state, new random world
+    // dev: scrub the clock by an hour, force the next weather state, lightning at the camera, new random world
     if (k.code == K::PageUp) sim_->time.tick += int64_t(HOUR_TICKS);
     if (k.code == K::PageDown) sim_->time.tick = std::max<int64_t>(0, sim_->time.tick - int64_t(HOUR_TICKS));
     if (k.code == K::PageUp || k.code == K::PageDown) log::info("dev: day {} {}", sim_->time.day(), sim_->time.clock());
     if (k.code == K::F6) sim_->weather->force(WeatherState((int(sim_->weather->state) + 1) % int(WeatherState::Count)));
+    if (k.code == K::F7) sim_->weather->strike(std::clamp(int(renderer_.cam.x), 0, sim_->world->W - 1));
     if (k.code == K::F5) generateWorld(SimOptions{});
 }
 
@@ -739,6 +742,10 @@ int Game::shot() {
         for (const auto& a : sim_->colony->ants)
             if (a->alive && a->caste == Caste::Worker) { selection_ = {Selection::Kind::Ant, a->id}; break; }
     renderer_.view.show.plan = screens_->planView() || cl_.showPlan;
+    if (cl_.lightning && cl_.benchRender <= 0) {   // (with --bench-render: when the timed frames start)
+        sim_->weather->strike(std::clamp(int(renderer_.cam.x), 0, sim_->world->W - 1));
+        drainOutbox();
+    }
     if (cl_.benchRender > 0) {
         // frame times: one sim tick per frame (1x), UI built and drawn, GPU finished each frame
         std::vector<double> ms;
@@ -747,6 +754,7 @@ int Game::shot() {
         Sampler sampler;
         for (int f = 0; f < cl_.benchRender + 30; f++) {
             const auto t0 = std::chrono::steady_clock::now();
+            if (f == 30 && cl_.lightning) sim_->weather->strike(std::clamp(int(renderer_.cam.x), 0, sim_->world->W - 1));
             sim_->tick();
             drainOutbox();
             const auto t1 = std::chrono::steady_clock::now();
@@ -774,8 +782,10 @@ int Game::shot() {
                   cl_.shotW, cl_.shotH, withUi, ms.size(), sum / ms.size(), ms[ms.size() / 2], ms[ms.size() * 95 / 100], ms.back(), simMs / ms.size());
         std::string stages = std::format("  ui build {:.2f}", uiMs / ms.size());
         for (int k = 0; k < RenderProfile::N; k++) stages += std::format(" | {} {:.2f}", RenderProfile::name(k), prof.ms[size_t(k)] / std::max(1, prof.frames));
-        log::info("bench-render stages (ms/frame):{}", stages);
-        return 0;
+        log::info("bench-render stages (ms/frame):{} || particles {}", stages, renderer_.particleCount());
+        // the picture is the last timed frame (the sim ran under it: digging dust, falling leaves ...)
+        const bool saved = savePng(rt, utf8Path(*cl_.shot));
+        return saved ? 0 : 2;
     }
     // Let falling rain/snow fill the view first (drops spawn at the top and need ~100 frames to land).
     const int warmup = sim_->weather->rain > 0.02 ? 150 : 40;   // (markers fade in over ~35 frames)

@@ -19,7 +19,8 @@ class Backdrop {
 public:
     void setShapes(std::array<BackdropLayer, 2> layers) { shapes_ = std::move(layers); key_.clear(); }
     void update(const World& world, const Biome& biome, int season, const std::array<int, 3>& skyBot, double light);
-    void draw(sf::RenderTarget& t, const Camera& cam, double worldW) const;
+    // `tint` multiplies the layers (the lighting's hue at sunrise / sunset)
+    void draw(sf::RenderTarget& t, const Camera& cam, double worldW, sf::Color tint = sf::Color::White) const;
 
 private:
     std::array<BackdropLayer, 2> shapes_;

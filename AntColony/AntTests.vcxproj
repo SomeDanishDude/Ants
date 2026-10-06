@@ -48,6 +48,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="tests\cpp\*.cpp" />
+    <ClCompile Include="src\render\LightField.cpp" />
     <ClInclude Include="tests\cpp\*.h" />
   </ItemGroup>
   <ItemGroup>

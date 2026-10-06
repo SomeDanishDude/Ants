@@ -23,20 +23,7 @@ void Overlays::draw(sf::RenderTarget& t, const Camera& cam, const WorldView& vie
         // soft royal glow
         const double gr = std::max(26 * dpr, z * 7) * (1 + std::sin(now * 2) * 0.08);
         batch_.radial(float(x), float(y), 0.f, float(gr), draw::rgba8(255, 214, 110, 0.32), draw::rgba8(255, 214, 110, 0));
-        // pixel crown, bobbing above her
-        const double p = std::max(2 * dpr, js::round(z * 0.55));
-        const double cy = y - std::max(16 * dpr, z * 5) + std::sin(now * 3) * p * 0.6;
-        static const char* CROWN[5] = {"#..#..#", "##.#.##", "#######", "#r#b#r#", "#######"};
-        const double cx0 = x - 3.5 * p;
-        for (int r = 0; r < 5; r++) {
-            for (int c = 0; c < 7; c++) {
-                const char ch = CROWN[r][c];
-                if (ch == '.') continue;
-                const sf::Color col2 = ch == 'r' ? draw::hex("#d6403a") : ch == 'b' ? draw::hex("#4f8fe0")
-                                       : (r == 0 || c == 0) ? draw::hex("#ffe28a") : r == 4 ? draw::hex("#b8860f") : draw::hex("#f2c23c");
-                batch_.rect(float(js::round(cx0 + c * p)), float(js::round(cy + r * p)), float(p), float(p), col2);
-            }
-        }
+        crown(x, y, z, now, dpr, 1.0);
     }
     // creature tags: names and health bars
     struct Tag { double x, y; std::string name; bool threat; };
@@ -72,6 +59,33 @@ void Overlays::draw(sf::RenderTarget& t, const Camera& cam, const WorldView& vie
             t.draw(text);
         }
     }
+}
+
+// The queen's pixel crown, bobbing above her (x, y: her centre on screen); `shine` scales its colours.
+void Overlays::crown(double x, double y, double z, double now, double dpr, double shine) {
+    const double p = std::max(2 * dpr, js::round(z * 0.55));
+    const double cy = y - std::max(16 * dpr, z * 5) + std::sin(now * 3) * p * 0.6;
+    static const char* CROWN[5] = {"#..#..#", "##.#.##", "#######", "#r#b#r#", "#######"};
+    const double cx0 = x - 3.5 * p;
+    for (int r = 0; r < 5; r++) {
+        for (int c = 0; c < 7; c++) {
+            const char ch = CROWN[r][c];
+            if (ch == '.') continue;
+            sf::Color col = ch == 'r' ? draw::hex("#d6403a") : ch == 'b' ? draw::hex("#4f8fe0")
+                            : (r == 0 || c == 0) ? draw::hex("#ffe28a") : r == 4 ? draw::hex("#b8860f") : draw::hex("#f2c23c");
+            if (shine != 1.0) col = sf::Color(uint8_t(js::round(col.r * shine)), uint8_t(js::round(col.g * shine)), uint8_t(js::round(col.b * shine)));
+            batch_.rect(float(js::round(cx0 + c * p)), float(js::round(cy + r * p)), float(p), float(p), col);
+        }
+    }
+}
+
+void Overlays::drawEmissive(sf::RenderTarget& t, const Camera& cam, const WorldView& view, const Colony* col, double now, double dpr) {
+    const Ant* q = col ? col->queen : nullptr;
+    if (!q || !q->alive || !view.inView(q->x, q->y, 20)) return;
+    batch_.clear();
+    const double z = cam.zoom;
+    crown((q->x + 0.5 - cam.left()) * z, (q->y + 0.5 - cam.top()) * z, z, now, dpr, 0.8);
+    batch_.draw(t);
 }
 
 } // namespace ant

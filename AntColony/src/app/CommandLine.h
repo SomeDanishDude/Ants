@@ -15,7 +15,8 @@
 //   --rand a,b,c,d                  fixed runtime randomness (tests / comparing with the web version)
 //   --roles pips|tint|off            how ant roles are shown (same as the R key)
 //   --icon-sheet out.png            save every pixel icon as a labelled sheet (for review), then exit
-//   --bench-render N                with --shot: render N frames (sim at 1x, UI as requested) and log frame times
+//   --bench-render N                with --shot: render N frames (sim at 1x, UI as requested) and log frame times;
+//                                   the picture is the last frame
 //      --sample                      ...and log where the frame time goes (functions / source lines)
 //   --load FILE                     open a .antsave (native or web) instead of a new world
 //   --data DIR                      keep settings, saves and logs in DIR instead of %APPDATA%\AntColony
@@ -26,6 +27,9 @@
 //      --select                      select an ant (the inspector card)
 //      --tool inspect|plan|chamber|unplan   active tool (tool options bar)
 //      --scale S                     UI scale (default 1; the game uses the monitor DPI)
+//   --lightning                     with --shot: lightning strikes at the camera just before the picture
+//   --no-shaders                    draw without the lighting shader (the fallback used when shaders fail)
+//   --no-bloom                      draw without the glow (bloom) only
 //   --dev                           dev keys in Release builds (always on in Debug builds)
 #include <array>
 #include <cstdint>
@@ -51,6 +55,7 @@ struct CommandLine {
     int roles = 0;   // 0 pips, 1 tint, 2 off
     std::optional<std::string> load, tab, tool;
     bool hud = false, menu = false, select = false;
+    bool lightning = false, noShaders = false, noBloom = false;
     double scale = 1;
     std::vector<std::string> errors;
 

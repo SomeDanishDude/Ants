@@ -19,7 +19,8 @@ public:
     // Stars sit between the top of the world and `surfBase`; skipped near the horizon.
     void drawStars(sf::RenderTarget& t, double zoom, double surfBase, double worldTopY, double horizon,
                    double daylight, double cloud, double timeSec);
-    void drawSunMoon(sf::RenderTarget& t, double hour, double horizon, double zoom, double cloud);
+    // `emissive`: for the bloom's emissive image (render/Bloom): the bright discs only, no glow
+    void drawSunMoon(sf::RenderTarget& t, double hour, double horizon, double zoom, double cloud, bool emissive = false);
 
 private:
     std::vector<Star> stars_;
