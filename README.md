@@ -1,5 +1,7 @@
 # Ant Colony
 
+ARCHIVED - Dis Project is old.
+
 A living, pixel-art ant farm for your desktop, inspired by the *ants.sim* and *fieldnotes.sim* reels.
 Every world is randomly generated, the physics are real (soil, water, moisture, cave-ins), and random
 events come from true randomness (your PC's crypto random source), so no two runs are the same.
